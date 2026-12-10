@@ -1256,7 +1256,7 @@ function StaffManager({ staffList, onAdd, onUpdate, onRemove }) {
   );
 }
 
-function CadanganTab({ kasirTampilan, onChangeKasirTampilan, sidOpsi = {}, onChangeSidOpsi, lastExportAt, exporting, restoring, backupMsg, onFullExport, onRestore, onExportExcel, onExcelFile, backupIntervalDays, onChangeInterval, onOpenReset, namaToko, onChangeNamaToko, ownerPin, onChangeOwnerPin, staffList, onAddStaff, onUpdateStaff, onRemoveStaff, izinkanStokMinusGlobal, onChangeIzinkanStokMinusGlobal, onCariKasHantu }) {
+function CadanganTab({ kasirTampilan, onChangeKasirTampilan, layarPenuh, onChangeLayarPenuh, onToggleFullscreen, isFs, sidOpsi = {}, onChangeSidOpsi, lastExportAt, exporting, restoring, backupMsg, onFullExport, onRestore, onExportExcel, onExcelFile, backupIntervalDays, onChangeInterval, onOpenReset, namaToko, onChangeNamaToko, ownerPin, onChangeOwnerPin, staffList, onAddStaff, onUpdateStaff, onRemoveStaff, izinkanStokMinusGlobal, onChangeIzinkanStokMinusGlobal, onCariKasHantu }) {
   const restoreRef = useRef(null);
   const excelRef = useRef(null);
   const daysSince = lastExportAt ? Math.floor((Date.now() - new Date(lastExportAt).getTime()) / 86400000) : null;
@@ -1273,6 +1273,11 @@ function CadanganTab({ kasirTampilan, onChangeKasirTampilan, sidOpsi = {}, onCha
           return h("button", { key: o.v, onClick: () => onChangeKasirTampilan && onChangeKasirTampilan(o.v), style: { flex: "1 1 200px", padding: "10px 12px", borderRadius: 8, border: `1px solid ${sel ? COLORS.teal : COLORS.border}`, background: sel ? COLORS.teal : "#fff", color: sel ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13 } }, o.label);
         }),
       ),
+      h("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${COLORS.border}` } },
+        h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13, minHeight: 44 } },
+          h("input", { type: "checkbox", checked: !!layarPenuh, onChange: (e) => onChangeLayarPenuh && onChangeLayarPenuh(e.target.checked), style: { width: 20, height: 20, marginTop: 2 } }),
+          h("span", null, "Layar penuh otomatis di halaman Kasir (perangkat ini). Bar alamat browser disembunyikan supaya layar lebih lebar, terutama di HP. Mode SID sudah otomatis layar penuh.")),
+        h("button", { onClick: onToggleFullscreen, style: { marginTop: 6, minHeight: 44, padding: "0 16px", borderRadius: 8, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, fontWeight: 700, fontSize: 13 } }, isFs ? "Keluar layar penuh sekarang" : "Masuk layar penuh sekarang")),
       (kasirTampilan === "sid") ? h("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${COLORS.border}`, display: "flex", flexDirection: "column", gap: 14 } },
         h("div", null,
           h("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 6 } }, "Kalau barang yang sama diketik / di-scan lagi"),
@@ -5319,6 +5324,7 @@ function KasirAWStore() {
   // Tampilan Kasir per PERANGKAT: "modern" (default, kartu foto) atau "sid" (tabel ala SID Retail Pro).
   // Disimpan lokal (shared=false) jadi tiap HP/laptop bisa beda. Cara kerja kasir sama persis.
   const [kasirTampilan, setKasirTampilan] = useState("modern");
+  const [layarPenuh, setLayarPenuh] = useState(false);
   const [winW, setWinW] = useState(typeof window !== "undefined" ? window.innerWidth : 1200);
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const [sidCustomer, setSidCustomer] = useState("");
@@ -5335,6 +5341,7 @@ function KasirAWStore() {
   const [sidOpsi, setSidOpsi] = useState({ barisBaru: false, ubahHarga: false });
   const saveSidOpsi = (patch) => { const next = { ...sidOpsi, ...patch }; setSidOpsi(next); window.storage.set("pref-sid-opsi", JSON.stringify(next), false).catch(() => {}); };
   const saveKasirTampilan = (v) => { setKasirTampilan(v); window.storage.set("pref-kasir-tampilan", v, false).catch(() => {}); };
+  const saveLayarPenuh = (v) => { setLayarPenuh(!!v); window.storage.set("pref-kasir-layarpenuh", v ? "1" : "0", false).catch(() => {}); };
   const [showBelanjaStokFull, setShowBelanjaStokFull] = useState(false);
   const [servisList, setServisList] = useState([]);
   const [loadingServis, setLoadingServis] = useState(true);
@@ -6570,6 +6577,7 @@ function KasirAWStore() {
     window.storage.get("pref-header-collapsed", false).then((r) => { if (r && r.value === "1") setHeaderCollapsed(true); }).catch(() => {});
     window.storage.get("pref-sid-opsi", false).then((r) => { if (r) { try { const o = JSON.parse(r.value); setSidOpsi({ barisBaru: !!o.barisBaru, ubahHarga: !!o.ubahHarga }); } catch (e) {} } }).catch(() => {});
     window.storage.get("pref-kasir-tampilan", false).then((r) => { if (r && (r.value === "sid" || r.value === "modern")) setKasirTampilan(r.value); }).catch(() => {});
+    window.storage.get("pref-kasir-layarpenuh", false).then((r) => { if (r) setLayarPenuh(r.value === "1"); }).catch(() => {});
     window.storage.get("pengaturan-cetak").then((r) => { if (!r) return; try { setAutoPrintEnabled(!!JSON.parse(r.value).autoPrint); } catch (e) {} }).catch(() => {});
     window.storage.get("pengaturan-toko").then((r) => {
       if (!r) return;
@@ -6976,7 +6984,8 @@ function KasirAWStore() {
     upd();
     return () => { evs.forEach((ev) => document.removeEventListener(ev, upd)); window.removeEventListener("resize", upd); };
   }, []);
-  const sidOnFs = kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual";
+  const sidOnFs = (kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") || (layarPenuh && tab === "kasir");
+  useEffect(() => { if (kasirTampilan === "modern") setHeaderCollapsed(isFs); }, [isFs]);  // layar penuh: header ikut diciutkan biar lebih lega
   useEffect(() => {
     if (!sidOnFs || fsElement()) return;
     const go = () => { cleanup(); masukFullscreen(); };
@@ -8297,7 +8306,7 @@ function KasirAWStore() {
     sidAktif ? null : h("div", { style: { maxWidth: 1100, margin: "0 auto", padding: "8px 12px 0", display: "flex", justifyContent: "flex-end" } },
       h("button", { onClick: toggleBos, title: isOwnerUnlocked ? "Kunci ke Mode Karyawan" : "Buka Mode Bos (butuh PIN)", style: { padding: "9px 16px", borderRadius: 999, border: "none", fontWeight: 800, fontSize: 13.5, color: "#fff", background: isOwnerUnlocked ? COLORS.gold : COLORS.danger, boxShadow: "0 2px 6px rgba(0,0,0,0.25)" } }, isOwnerUnlocked ? "\uD83D\uDD13 Kunci ke Mode Karyawan" : "\uD83D\uDD12 Buka Mode Bos")),
     bosModalEl,
-    h("main", { style: sidAktif ? { padding: 0 } : { maxWidth: 1360, margin: "0 auto", padding: "16px 12px 110px" } },
+    h("main", { style: sidAktif ? { padding: 0 } : { maxWidth: 1360, margin: "0 auto", padding: isFs ? "8px 6px 110px" : "16px 12px 110px" } },
       tab === "kasir" ? h(React.Fragment, null,
         sidAktif ? null : h("div", { style: { display: "flex", gap: 6, marginBottom: 12 } },
           h("button", { onClick: () => setKasirView("jual"), style: { padding: "7px 16px", borderRadius: 999, border: `1px solid ${kasirView === "jual" ? COLORS.teal : COLORS.border}`, background: kasirView === "jual" ? COLORS.teal : "#fff", color: kasirView === "jual" ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 } }, h(Icon, { name: "shoppingcart", size: 14 }), " Kasir"),
@@ -8331,6 +8340,7 @@ function KasirAWStore() {
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "scanline", size: 18 }), " Kamera"),
             h("button", { onClick: openNewProduct, title: "Tambah barang baru tanpa pindah tab", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "plus", size: 18 }), " Barang"),
             h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang (F7)", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.gold}`, background: "#fff", color: COLORS.gold, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, "Pulsa / Tarik Tunai"),
+            h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh: lebih lebar, bar browser disembunyikan", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: "#fff", color: COLORS.ink, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, isFs ? "Keluar Layar Penuh" : "Layar Penuh"),
           ),
           notFoundMsg ? h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#FBEAE8", color: COLORS.danger, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, marginBottom: 8 } },
             h("span", null, `Barang/barcode "${notFoundMsg}" tidak ditemukan.`),
@@ -8416,7 +8426,7 @@ function KasirAWStore() {
       tab === "kas" ? h(KasTab, { start: kasStart, end: kasEnd, setStart: setKasStart, setEnd: setKasEnd, entries: kasEntries, loading: loadingKas, onAdd: addKasEntry, onDelete: deleteKasEntry, products, suppliers, onFinalisasiBelanja: finalisasiBelanjaStok, onCreateProduct: createQuickProduct, askConfirm, onOpenBelanjaStok: () => setShowBelanjaStokFull(true) }) : null,
       showJasa ? h(JasaModal, { onClose: () => setShowJasa(false), onAdd: addKasEntry, onAddToCart: (item) => { setCart((prev) => [...prev, item]); setSidSel(-1); setShowJasa(false); setTimeout(() => queryRef.current && queryRef.current.focus(), 50); } }) : null,
       tab === "cadangan" ? h(CadanganTab, {
-        kasirTampilan, onChangeKasirTampilan: saveKasirTampilan, sidOpsi, onChangeSidOpsi: saveSidOpsi,
+        kasirTampilan, onChangeKasirTampilan: saveKasirTampilan, layarPenuh, onChangeLayarPenuh: saveLayarPenuh, onToggleFullscreen: toggleFullscreen, isFs, sidOpsi, onChangeSidOpsi: saveSidOpsi,
         lastExportAt, exporting, restoring, backupMsg, onFullExport: doFullExport, onRestore: doRestoreFull,
         onExportExcel: doExportProdukExcel, onExcelFile: handleExcelFile,
         backupIntervalDays, onChangeInterval: updateBackupInterval,
