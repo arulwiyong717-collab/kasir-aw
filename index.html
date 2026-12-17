@@ -55,7 +55,41 @@
 // =============================================================================
 // v7: metode bayar QRIS/Transfer/Debit, pelanggan baru di layar bayar, tombol tambah barang saat barcode tidak ketemu,
 // penanda piutang lewat tempo, banner OFFLINE + antrean transaksi penjualan di HP.
-const h = React.createElement;
+// TABLET/HP: kolom angka pakai numpad kasir sendiri (keyboard Android tidak muncul). PC tidak berubah.
+const TOUCH = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+const h = (type, props, ...anak) => {
+  if (TOUCH && type === "input" && props && (props.type === "number" || props.inputMode === "numeric" || props.inputMode === "decimal")) props = { ...props, inputMode: "none", "data-numpad": 1 };
+  return React.createElement(type, props, ...anak);
+};
+// nanti: tambah tombol koma kalau ada kolom desimal, dan tombol uang cepat (10rb/50rb/100rb)
+if (TOUCH) {
+  const css = document.createElement("style");
+  css.textContent = "#np{position:fixed;right:2px;bottom:2px;width:204px;display:none;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;background:#17238A;z-index:99999;touch-action:manipulation}#np.kiri{right:auto;left:2px}#np button{height:56px;padding:0;font-size:20px;font-weight:700;border:0;border-radius:6px;background:#fff;color:#111}@media(max-width:899px){#np,#np.kiri{left:0;right:0;bottom:0;width:auto}}";
+  const np = document.createElement("div"); np.id = "np";
+  const isi = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  let el = null, baru = true;
+  const tulis = (v) => { isi.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); };
+  ["1","2","3","⌫","4","5","6","C","7","8","9","⇄","0","000","OK ✓"].forEach((k) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = k;
+    if (k === "OK ✓") { b.style.gridColumn = "span 2"; b.style.background = "#2E9E2E"; b.style.color = "#fff"; }
+    b.onclick = () => {
+      if (k === "⇄") return np.classList.toggle("kiri");
+      if (!el) return;
+      if (k === "OK ✓") { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); el.blur(); np.style.display = "none"; return; }
+      tulis(k === "C" ? "" : k === "⌫" ? el.value.slice(0, -1) : (baru ? "" : el.value) + k);
+      baru = false;
+    };
+    np.appendChild(b);
+  });
+  np.onpointerdown = np.onmousedown = (e) => e.preventDefault(); // fokus tetap di kolom angka
+  document.head.appendChild(css); document.body.appendChild(np);
+  document.addEventListener("focusin", (e) => {
+    if (!e.target.dataset || !e.target.dataset.numpad) return;
+    el = e.target; baru = true; np.style.display = "grid";
+    const v = el.value; isi.call(el, ""); isi.call(el, v); // batalkan blok teks otomatis (menu Potong/Salin)
+  });
+  document.addEventListener("focusout", () => setTimeout(() => { if (document.activeElement !== el) np.style.display = "none"; }, 0));
+}
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
 const COLORS = {
@@ -5336,6 +5370,13 @@ function KasirAWStore() {
   const [sidFormKembali, setSidFormKembali] = useState(true);
   const [sidSel, setSidSel] = useState(-1); const [sidCol, setSidCol] = useState(0); const [sidGhost, setSidGhost] = useState(0); const [sidOrder, setSidOrder] = useState([]); const sidFillRef = useRef(-1);   // baris keranjang yang sedang "dipilih kuning" (-1 = kursor di baris input)
   const [sidMsg, setSidMsg] = useState("");
+  const [ketik, setKetik] = useState(false); // keyboard huruf lagi terbuka di tampilan SID
+  useEffect(() => {
+    const vv = window.visualViewport; if (!vv) return;
+    let buka = false;
+    const f = () => { const kb = window.innerHeight - vv.height > 150; if (buka && !kb) setKetik(false); buka = kb; };
+    vv.addEventListener("resize", f); return () => vv.removeEventListener("resize", f);
+  }, []);
   // Opsi tampilan SID (per perangkat): barisBaru = barang sama diketik lagi jadi baris baru di bawah (bukan digabung);
   // ubahHarga = harga di baris boleh diubah di halaman kasir (tidak boleh di bawah harga asli).
   const [sidOpsi, setSidOpsi] = useState({ barisBaru: false, ubahHarga: false });
@@ -7004,7 +7045,8 @@ function KasirAWStore() {
     const box = sidTblRef.current; const v = sidEditVRef.current;
     if (sidOnFs && box && v >= 0) {
       const top = 38 + v * 34, bot = top + 34;
-      if (top - 38 < box.scrollTop) box.scrollTop = Math.max(0, top - 38);
+      if (ketik) box.scrollTop = Math.max(0, (v - 1) * 34);
+      else if (top - 38 < box.scrollTop) box.scrollTop = Math.max(0, top - 38);
       else if (bot > box.scrollTop + box.clientHeight) box.scrollTop = bot - box.clientHeight;
     }
     const el = queryRef.current;
@@ -7926,14 +7968,14 @@ function KasirAWStore() {
     const rowsIds = mergeSidOrder(sidOrder, cart, sidFillRef.current);
     const nRow = rowsIds.length;
     const RH = 34;
-    const TOTAL = Math.max(nRow + 2, Math.floor(((tblH || (winH - 400)) - 40) / RH));
+    const TOTAL = Math.max(nRow + 2, Math.floor(((tblH || (winH - 400)) - 40) / RH)) + (ketik ? 20 : 0);
     const vCur = sidSel >= 0 ? Math.min(sidSel, TOTAL - 1) : nRow;
     const curLine = (vCur < nRow && rowsIds[vCur]) ? lineById[rowsIds[vCur]] : null;
     const onLine = !!curLine;
     const editV = onLine ? nRow : vCur;
     const colAktif = onLine ? sidCol : 0;
     sidEditVRef.current = vCur;
-    const focusAnchor = () => { setTimeout(() => { if (queryRef.current) queryRef.current.focus(); }, 0); };
+    const focusAnchor = () => { setTimeout(() => { const i = queryRef.current; if (!i) return; if (TOUCH && i.inputMode === "text") i.blur(); i.focus(); }, 0); };
     const goCell = (vr, col) => {
       const v = Math.max(0, Math.min(TOTAL - 1, vr));
       setSidSel(v === nRow ? -1 : v); setSidCol(Math.max(0, Math.min(3, col))); setSidIdx(-1);
@@ -8015,6 +8057,7 @@ function KasirAWStore() {
           if (m.length > 0) { pick(m.find((p) => p.name.toLowerCase().startsWith(q)) || m[0]); return; }
         }
         handleQuerySubmit();
+        if (TOUCH) focusAnchor();
       }
     };
     const totalQty = cart.reduce((s, l) => s + l.qty, 0);
@@ -8061,11 +8104,11 @@ function KasirAWStore() {
           h("button", { onClick: btPrinterName ? handleDisconnectBtPrinter : handleConnectBtPrinter, disabled: btConnecting, title: btPrinterName ? `Printer: ${btPrinterName} (klik buat putuskan)` : "Hubungkan Printer Bluetooth", style: { ...cbTitle, background: btPrinterName ? "#9BE59B" : "#EAF2FA" } }, btPrinterName ? "Printer ✓" : "Printer"),
           h("button", { onClick: toggleBos, title: isOwnerUnlocked ? "Kunci ke Mode Karyawan" : "Buka Mode Bos (butuh PIN)", style: { ...cbTitle, fontWeight: 800, background: isOwnerUnlocked ? "#FFE7A8" : "#FFB3AD" } }, isOwnerUnlocked ? "\uD83D\uDD13 Kunci ke Mode Karyawan" : "\uD83D\uDD12 Buka Mode Bos"),
           h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh (sembunyikan kotak pencarian browser di atas)", style: cbTitle }, isFs ? "KELUAR FULL" : "FULL SCREEN"),
-          h("b", { style: { fontSize: 20, letterSpacing: 0.5, color: "#EAF4FF", fontWeight: 400, paddingLeft: 8 } }, "PENJUALAN TOKO"),
+          h("b", { style: { fontSize: 20, letterSpacing: 0.5, color: "#EAF4FF", fontWeight: 400, paddingLeft: 8 } }, ketik ? "TOTAL " + formatRibuan(cartTotal) : "PENJUALAN TOKO"),
         ),
       ),
       // ---- Panel header: data pelanggan (kiri) + angka total merah besar (kanan)
-      h("div", { style: { flex: "0 0 auto", display: "flex", flexWrap: "wrap", gap: 10, padding: "6px 10px 4px", alignItems: "center" } },
+      h("div", { style: { flex: "0 0 auto", display: ketik ? "none" : "flex", flexWrap: "wrap", gap: 10, padding: "6px 10px 4px", alignItems: "center" } },
         h("div", { style: { flex: "0 0 auto", width: 540, maxWidth: "100%", display: "grid", gridTemplateColumns: "auto 1fr", gap: "3px 6px", alignItems: "center", border: `1px solid ${BD}`, padding: 5, background: "rgba(255,255,255,0.35)" } },
           h("div", { style: lab }, "Ref No"),
           h("div", { style: { display: "flex", gap: 3 } }, h("div", { style: { ...ro, flex: 1 } }, "OTOMATIS"), h("div", { style: { ...ro, flex: "0 0 120px" } }, new Date().toLocaleDateString("id-ID"))),
@@ -8137,14 +8180,18 @@ function KasirAWStore() {
             ),
           ),
           // kotak ketik/scan: SATU elemen tetap (supaya fokus tidak hilang), posisinya mengikuti baris kursor
-          h("input", { ref: queryRef, value: query, onChange: (e) => { setSidIdx(-1); if (onLine) { setSidSel(-1); setSidCol(0); } handleQueryChange(e.target.value); }, onKeyDown: onKey, autoComplete: "off", style: { position: "absolute", top: 38 + editV * RH, left: 0, width: "calc(100% - 733px)", height: RH - 1, zIndex: 3, boxSizing: "border-box", border: "none", background: "transparent", padding: "0 6px", fontSize: 18, fontWeight: 700, fontFamily: F, outline: "none" } }),
+          h("input", { ref: queryRef, value: query, onChange: (e) => { setSidIdx(-1); if (onLine) { setSidSel(-1); setSidCol(0); } handleQueryChange(e.target.value); }, onKeyDown: onKey, autoComplete: "off", inputMode: TOUCH ? "none" : undefined,
+            onPointerDown: TOUCH ? (e) => { const i = e.target; if (document.activeElement === i) i.blur(); i.inputMode = "text"; } : undefined,
+            onFocus: (e) => { if (TOUCH && e.target.inputMode === "text") setTimeout(() => setKetik(true), 150); },
+            onBlur: (e) => { if (TOUCH) { e.target.inputMode = "none"; setKetik(false); } },
+            style: { position: "absolute", top: 38 + editV * RH, left: 0, width: "calc(100% - 733px)", height: RH - 1, zIndex: 3, boxSizing: "border-box", border: "none", background: "transparent", padding: "0 6px", fontSize: 18, fontWeight: 700, fontFamily: F, outline: "none" } }),
           !onLine ? h("div", { style: { position: "absolute", top: 38 + (editV + 1) * RH + 1, left: "50%", display: "flex", zIndex: 6, whiteSpace: "nowrap", pointerEvents: "none" } },
             h("div", { style: { background: "#FF8A00", color: "#fff", fontSize: 12, padding: "2px 8px" } }, `Stok: ${focusP ? (focusP.trackStock ? focusP.stock : "-") : "-"}; Rak:`),
             h("div", { style: { background: "#2E9E2E", color: "#fff", fontSize: 12, padding: "2px 8px" } }, "Scan Barcode, atau ketik kode atau nama barang...!!!")) : null,
         ),
       ),
       // ---- Panel bawah: opsi cetak, pintasan, tombol biru, kotak SUBTOTAL/DISC./PPN/GRANDTOTAL
-      h("div", { style: { flex: "0 0 auto", display: "flex", flexWrap: "wrap", gap: 12, padding: "4px 8px 6px", alignItems: "flex-end" } },
+      h("div", { style: { flex: "0 0 auto", display: ketik ? "none" : "flex", flexWrap: "wrap", gap: 12, padding: "4px 8px 6px", alignItems: "flex-end" } },
         h("div", { style: { flex: "1 1 460px", minWidth: 0 } },
           h("div", { style: { display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", fontSize: 14, fontFamily: F } },
             h("label", { style: { display: "flex", alignItems: "center", gap: 5 } },
@@ -8179,8 +8226,9 @@ function KasirAWStore() {
       ),
       // ---- Daftar saran barang (muncul di atas baris input kuning)
       rect ? (() => {
-        const ruangBawah = window.innerHeight - rect.bottom - 8;
-        const bawah = ruangBawah >= 160 || ruangBawah >= rect.top;
+        const tampak = ketik ? Math.min(window.visualViewport ? window.visualViewport.height : window.innerHeight, window.innerHeight * 0.55) : window.innerHeight;
+        const ruangBawah = tampak - rect.bottom - 8;
+        const bawah = ketik || ruangBawah >= 160 || ruangBawah >= rect.top;
         const maxH = Math.max(120, Math.min(440, bawah ? ruangBawah : rect.top - 10));
         return h("div", { style: { position: "fixed", left: rect.left, ...(bawah ? { top: rect.bottom + 2 } : { bottom: window.innerHeight - rect.top + 2 }), width: Math.min(680, window.innerWidth - rect.left - 8), maxHeight: maxH, overflowY: "auto", background: "#fff", border: "1px solid #555", boxShadow: "0 6px 18px rgba(0,0,0,0.25)", zIndex: 40 } },
           sugg.map((p, i) => h("div", { key: p.id, ref: i === sidIdx ? (el) => { if (el) el.scrollIntoView({ block: "nearest" }); } : null, onMouseDown: (e) => { e.preventDefault(); pick(p); }, style: { display: "flex", alignItems: "center", gap: 10, padding: "5px 10px", cursor: habis(p) ? "not-allowed" : "pointer", opacity: habis(p) ? 0.45 : 1, background: i === sidIdx ? "#BBD2F7" : "#fff", borderBottom: "1px solid #E5E5E5", fontFamily: F } },
