@@ -5386,6 +5386,91 @@ function TransactionEditModal({ tx, products, photos, onClose, onSave }) {
   );
 }
 
+// Pengaturan tampilan tabel SID Retail Pro (per perangkat, lokal di localStorage).
+// Kolom & fitur sensitif (HPP, Profit, Ringkasan Laba, Tombol Edit) otomatis disembunyikan
+// saat Mode Karyawan meskipun disimpan aktif oleh Bos.
+const SID_TBL_PREF_KEY = "aw-sid-table-pref";
+const SID_TBL_DEFAULT = {
+  colSatuan: true,
+  colQty: true,
+  colHarga: true,
+  colDiscPct: true,
+  colDiscRp: true,
+  colSubtotal: true,
+  colHpp: false,
+  colProfit: false,
+  showRingkasanLaba: false,
+  showEditBtn: true,
+  showStokInfo: true,
+  showShortcuts: true,
+};
+
+function SidTablePrefModal({ value, onClose, onSave }) {
+  const [draft, setDraft] = useState({ ...SID_TBL_DEFAULT, ...(value || {}) });
+  const toggle = (k) => setDraft((d) => ({ ...d, [k]: !d[k] }));
+  const rowItem = (key, title, desc, locked) => h("label", {
+    key,
+    style: {
+      display: "flex", alignItems: "flex-start", gap: 10, padding: "8px 10px",
+      borderRadius: 6, cursor: locked ? "default" : "pointer",
+      background: draft[key] ? "#F1F7FD" : "#fff",
+      border: `1px solid ${draft[key] ? "#B9D4EE" : "#E1E5E8"}`,
+      opacity: locked ? 0.72 : 1,
+    },
+  },
+    h("input", {
+      type: "checkbox", checked: locked ? true : !!draft[key], disabled: !!locked,
+      onChange: () => { if (!locked) toggle(key); },
+      style: { width: 18, height: 18, marginTop: 2, flexShrink: 0, cursor: locked ? "default" : "pointer" },
+    }),
+    h("div", { style: { minWidth: 0 } },
+      h("div", { style: { fontSize: 13.5, fontWeight: 700, color: "#152538", lineHeight: 1.25 } }, title),
+      desc ? h("div", { style: { fontSize: 11.5, color: "#5C6B7A", marginTop: 2, lineHeight: 1.3 } }, desc) : null));
+  const secTitle = (txt, badge) => h("div", { style: { display: "flex", alignItems: "center", gap: 8, margin: "12px 0 6px", fontSize: 12, fontWeight: 800, color: "#1B4B7A", textTransform: "uppercase", letterSpacing: 0.4 } },
+    txt,
+    badge ? h("span", { style: { background: "#FFE7A8", color: "#6E4A00", padding: "1px 7px", borderRadius: 999, fontSize: 10.5, fontWeight: 700, textTransform: "none", letterSpacing: 0 } }, badge) : null);
+  return h("div", {
+    onClick: onClose,
+    style: { position: "fixed", inset: 0, background: "rgba(10,24,40,0.48)", zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center", padding: 14, fontFamily: "Tahoma, Arial, sans-serif" },
+  },
+    h("div", {
+      onClick: (e) => e.stopPropagation(),
+      style: { width: 520, maxWidth: "100%", maxHeight: "90vh", display: "flex", flexDirection: "column", background: "#fff", border: "2px solid #4B9AE0", borderRadius: 8, boxShadow: "0 12px 34px rgba(0,0,0,0.3)", overflow: "hidden" },
+    },
+      h("div", { style: { background: "linear-gradient(#7CC0F0,#4B9AE0)", padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #3C7FBF" } },
+        h("div", { style: { color: "#0C2340", fontWeight: 700, fontSize: 15 } }, "\u2699 Pengaturan Tampilan Tabel SID Retail Pro"),
+        h("button", { type: "button", onClick: onClose, "aria-label": "Tutup pengaturan tampilan", style: { background: "rgba(255,255,255,0.75)", border: "1px solid #3C7FBF", borderRadius: 4, width: 28, height: 28, fontWeight: 800, fontSize: 16, lineHeight: 1, color: "#0C2340", cursor: "pointer" } }, "\u00D7")),
+      h("div", { style: { padding: "6px 14px 12px", overflowY: "auto" } },
+        h("div", { style: { fontSize: 12, color: "#445464", background: "#F4F8FC", border: "1px solid #D3E3F3", borderRadius: 6, padding: "7px 10px", marginTop: 6, lineHeight: 1.4 } },
+          "Pengaturan disimpan khusus di perangkat ini. Saat dikunci ke ",
+          h("b", null, "Mode Karyawan"),
+          ", kolom ", h("b", null, "HPP"), ", ", h("b", null, "Profit"), ", ringkasan laba, dan tombol ", h("b", null, "Edit Produk"),
+          " otomatis disembunyikan."),
+        secTitle("Kolom Tabel Barang"),
+        h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 6 } },
+          rowItem("colQty", "Qty (Wajib)", "Selalu aktif agar hitung & ubah jumlah tetap mudah.", true),
+          rowItem("colSatuan", "Satuan", "PCS / Pak / Dus / satuan bertingkat."),
+          rowItem("colHarga", "Harga Jual", "Harga satuan produk di keranjang."),
+          rowItem("colDiscPct", "Disc.%", "Kolom diskon persen (tampilan klasik)."),
+          rowItem("colDiscRp", "Disc.Rp", "Kolom diskon rupiah (tampilan klasik)."),
+          rowItem("colSubtotal", "Subtotal", "Total harga baris (Harga \u00D7 Qty).")),
+        secTitle("Fitur Khusus Mode Bos", "Tersembunyi di Mode Karyawan"),
+        h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 6 } },
+          rowItem("colHpp", "Kolom HPP (Modal)", "Tampilkan total modal baris (+ modal satuan)."),
+          rowItem("colProfit", "Kolom Profit (Laba)", "Laba baris & % margin (merah jika rugi)."),
+          rowItem("showRingkasanLaba", "Ringkasan HPP & Profit", "Muncul di bawah Grandtotal (setelah diskon)."),
+          rowItem("showEditBtn", "Tombol Edit Produk (Pensil)", "Muncul di hasil pencarian & baris keranjang.")),
+        secTitle("Tampilan Pendukung"),
+        h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 6 } },
+          rowItem("showStokInfo", "Baris Info Stok & Rak", "Label oranye/hijau di bawah baris aktif."),
+          rowItem("showShortcuts", "Baris Pintasan Keyboard", "Teks bantuan F6 / F8 / F9 di atas tombol biru."))),
+      h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 14px", background: "#EEF3F7", borderTop: "1px solid #C8D5E2", flexWrap: "wrap" } },
+        h("button", { type: "button", onClick: () => setDraft({ ...SID_TBL_DEFAULT }), style: { padding: "7px 12px", borderRadius: 5, border: "1px solid #96ABC0", background: "#fff", color: "#2D3E50", fontSize: 12.5, fontWeight: 700, cursor: "pointer" } }, "Reset Default"),
+        h("div", { style: { display: "flex", gap: 8 } },
+          h("button", { type: "button", onClick: onClose, style: { padding: "7px 14px", borderRadius: 5, border: "1px solid #96ABC0", background: "#fff", color: "#2D3E50", fontSize: 13, fontWeight: 700, cursor: "pointer" } }, "Batal"),
+          h("button", { type: "button", onClick: () => onSave(draft), style: { padding: "7px 18px", borderRadius: 5, border: "1px solid #0E5A27", background: "linear-gradient(#2DC45F,#188B3F)", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" } }, "Simpan Pengaturan")))));
+}
+
 // =============================================================================
 // APLIKASI UTAMA
 // =============================================================================
@@ -5524,6 +5609,18 @@ function KasirAWStore() {
   // Opsi tampilan SID (per perangkat): barisBaru = barang sama diketik lagi jadi baris baru di bawah (bukan digabung);
   // ubahHarga = harga di baris boleh diubah di halaman kasir (tidak boleh di bawah harga asli).
   const [sidOpsi, setSidOpsi] = useState({ barisBaru: false, ubahHarga: false });
+  const [sidTblPref, setSidTblPref] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SID_TBL_PREF_KEY) || "null");
+      return raw && typeof raw === "object" ? { ...SID_TBL_DEFAULT, ...raw } : { ...SID_TBL_DEFAULT };
+    } catch (e) { return { ...SID_TBL_DEFAULT }; }
+  });
+  const [showSidPrefModal, setShowSidPrefModal] = useState(false);
+  const saveSidTblPref = (next) => {
+    const clean = { ...SID_TBL_DEFAULT, ...next };
+    setSidTblPref(clean);
+    try { localStorage.setItem(SID_TBL_PREF_KEY, JSON.stringify(clean)); } catch (e) {}
+  };
   const saveSidOpsi = (patch) => { const next = { ...sidOpsi, ...patch }; setSidOpsi(next); window.storage.set("pref-sid-opsi", JSON.stringify(next), false).catch(() => {}); };
   const saveKasirTampilan = (v) => { setKasirTampilan(v); window.storage.set("pref-kasir-tampilan", v, false).catch(() => {}); };
   const saveLayarPenuh = (v) => { setLayarPenuh(!!v); window.storage.set("pref-kasir-layarpenuh", v ? "1" : "0", false).catch(() => {}); };
@@ -8213,12 +8310,44 @@ function KasirAWStore() {
     const bayarLive = showCheckout && !sidPayLain && sidMetode !== "utang" && !!cashGiven;
     const bigTxt = bayarLive ? (change >= 0 ? `Kembali Rp ${formatRibuan(change)}` : `Kurang Rp ${formatRibuan(-change)}`) : tampilKembali ? `Kembali Rp ${formatRibuan(sidKembali)}` : formatRibuan(cartTotal);
 
+    const effPref = isOwnerUnlocked
+      ? sidTblPref
+      : { ...sidTblPref, colHpp: false, colProfit: false, showRingkasanLaba: false, showEditBtn: false };
+    const sidCols = [
+      { key: "nama", label: "NAMA BARANG", width: null, logCol: 0 },
+      ...(effPref.colSatuan ? [{ key: "satuan", label: "SATUAN", width: 130, logCol: 1 }] : []),
+      { key: "qty", label: "QTY", width: 84, logCol: 2 },
+      ...(effPref.colHarga ? [{ key: "harga", label: "HARGA", width: 140, logCol: 3 }] : []),
+      ...(effPref.colHpp ? [{ key: "hpp", label: "HPP", width: 120, logCol: -1, kind: "hpp" }] : []),
+      ...(effPref.colDiscPct ? [{ key: "discPct", label: "DISC.%", width: 104, logCol: -1 }] : []),
+      ...(effPref.colDiscRp ? [{ key: "discRp", label: "DISC.Rp", width: 124, logCol: -1 }] : []),
+      ...(effPref.colSubtotal ? [{ key: "subtotal", label: "SUBTOTAL", width: 150, logCol: -1 }] : []),
+      ...(effPref.colProfit ? [{ key: "profit", label: "PROFIT", width: 124, logCol: -1, kind: "profit" }] : []),
+    ];
+    const sideColsWidth = sidCols.slice(1).reduce((s, c) => s + (c.width || 0), 0);
+    const tblMinW = Math.max(520, sideColsWidth + 240);
+    const totalCartHpp = cart.reduce((s, l) => s + (l.hpp || 0) * l.qty, 0);
+    const totalCartProfit = cartTotal - totalCartHpp;
+    const sidPct = (a, b) => (b > 0 ? ((a / b) * 100).toFixed(1).replace(".", ",") + "%" : "-");
+
     const lab = { fontSize: 13, fontWeight: 700, color: "#1B1B1B", textTransform: "uppercase", whiteSpace: "nowrap", paddingRight: 8, fontFamily: F };
     const box = { background: "#fff", border: `1px solid ${BD}`, padding: "1px 6px", fontSize: 15, height: 26, boxSizing: "border-box", fontFamily: F, width: "100%", minWidth: 0 };
     const ro = { ...box, background: "#EEF3F7", color: "#444", display: "flex", alignItems: "center", overflow: "hidden", whiteSpace: "nowrap" };
     const th = { background: "linear-gradient(#7CC0F0,#4B9AE0)", border: "none", borderRight: "1px solid #3C7FBF", borderBottom: "1px solid #3C7FBF", fontSize: 18, fontWeight: 700, padding: "0 6px", height: 38, boxSizing: "border-box", textAlign: "left", position: "sticky", top: 0, zIndex: 4, fontFamily: F, whiteSpace: "nowrap", color: "#0C2340" };
+    const thHpp = { ...th, background: "linear-gradient(#E8DCBA,#D2BF8A)", borderRight: "1px solid #AE9A66", borderBottom: "1px solid #AE9A66", color: "#3A2C0A", textAlign: "right" };
+    const thProfit = { ...th, background: "linear-gradient(#A6DBBE,#6EC094)", borderRight: "1px solid #49976D", borderBottom: "1px solid #49976D", color: "#0C331D", textAlign: "right" };
     const td = { border: "none", borderRight: "1px solid #C5CED6", borderBottom: "1px solid #C5CED6", fontSize: 18, padding: "0 6px", fontFamily: F, background: "#fff", height: RH, boxSizing: "border-box", overflow: "hidden", color: "#111" };
     const cb = { padding: "0 12px", height: 28, background: "linear-gradient(#4F63F5,#2F40D0)", border: "1px solid #1B2A9A", color: "#fff", fontSize: 13, fontWeight: 700, fontFamily: F, cursor: "pointer", whiteSpace: "nowrap" };
+    const cbSimpan = {
+      padding: "0 20px", height: 40, fontSize: 15, fontWeight: 800, letterSpacing: 0.4,
+      fontFamily: F, whiteSpace: "nowrap", borderRadius: 2,
+      background: "linear-gradient(#2DC45F,#188B3F)", border: "1px solid #0E5A27",
+      color: "#fff", cursor: "pointer", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28)",
+    };
+    const cbSimpanOff = {
+      background: "linear-gradient(#4B7D63,#36634B)", border: "1px solid #244734",
+      color: "#E4F1EA", cursor: "default", boxShadow: "none", opacity: 0.92,
+    };
     const cbOff = { opacity: 0.5, cursor: "default" };
     const cbTitle = { padding: "0 10px", height: 24, background: "#EAF2FA", border: "1px solid #6B93BD", fontSize: 12, fontWeight: 700, fontFamily: F, cursor: "pointer", color: "#10243D" };
     const sumLab = { fontSize: 14, fontWeight: 700, textTransform: "uppercase", fontFamily: F, display: "flex", alignItems: "center", paddingRight: 8, color: "#1B1B1B" };
@@ -8281,10 +8410,10 @@ function KasirAWStore() {
       sidMsg ? h("div", { style: { flex: "0 0 auto", background: "#FDF1D8", color: "#7A4E00", padding: "4px 10px", fontSize: 14, fontWeight: 600 } }, sidMsg) : null,
       // ---- Tabel barang: mengisi sisa layar (tidak perlu scroll halaman), baris kosong sampai bawah
       h("div", { ref: sidTblRef, style: { flex: "1 1 0", minHeight: 120, margin: "2px 8px 0", background: "#fff", border: "1px solid #6F8FAA", overflow: "auto" } },
-        h("div", { style: { position: "relative", minWidth: 820 } },
+        h("div", { style: { position: "relative", minWidth: tblMinW } },
           h("table", { style: { width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed" } },
-            h("colgroup", null, [null, 130, 84, 140, 104, 124, 150].map((w, i) => h("col", { key: i, style: w ? { width: w } : {} }))),
-            h("thead", null, h("tr", null, ["NAMA BARANG", "SATUAN", "QTY", "HARGA", "DISC.%", "DISC.Rp", "SUBTOTAL"].map((t) => h("th", { key: t, style: th }, t)))),
+            h("colgroup", null, sidCols.map((c) => h("col", { key: c.key, style: c.width ? { width: c.width } : {} }))),
+            h("thead", null, h("tr", null, sidCols.map((c) => h("th", { key: c.key, style: c.kind === "hpp" ? thHpp : c.kind === "profit" ? thProfit : th }, c.label)))),
             h("tbody", null,
               Array.from({ length: TOTAL }, (_, v) => {
                 const id = v < nRow ? rowsIds[v] : null;
@@ -8292,34 +8421,88 @@ function KasirAWStore() {
                 if (!l) {
                   const aktif = !onLine && v === vCur;
                   return h("tr", { key: "b" + v, onClick: () => { setSidSel(v === nRow ? -1 : v); setSidCol(0); setSidIdx(-1); focusAnchor(); } },
-                    [0, 1, 2, 3, 4, 5, 6].map((c) => h("td", { key: c, style: (aktif && c === 0) ? { ...td, background: "#F2EC1C" } : td }, "")));
+                    sidCols.map((col, c) => h("td", {
+                      key: col.key,
+                      style: (aktif && c === 0)
+                        ? { ...td, background: "#F2EC1C" }
+                        : col.kind === "hpp" ? { ...td, background: "#FCF9F0" }
+                        : col.kind === "profit" ? { ...td, background: "#F4FBF6" }
+                        : td,
+                    }, "")));
                 }
                 const product = products.find((p) => p.id === l.id);
                 const adaSatuan = product && product.satuanList && product.satuanList.length > 0;
-                const cs = (c) => (onLine && v === vCur && c === sidCol) ? { ...td, ...cellOn } : td;
+                const cs = (lc) => (onLine && v === vCur && lc === sidCol) ? { ...td, ...cellOn } : td;
+                const lineSubtotal = l.price * l.qty;
+                const lineHpp = (l.hpp || 0) * l.qty;
+                const lineProfit = lineSubtotal - lineHpp;
                 return h("tr", {
                   key: l.lineId,
                   onClick: (e) => {
                     const tdEl = e.target.closest ? e.target.closest("td") : null;
                     const ci = tdEl ? tdEl.cellIndex : 0;
-                    setSidSel(v); if (ci <= 3) setSidCol(ci);
+                    const colDef = sidCols[ci];
+                    setSidSel(v);
+                    if (colDef && colDef.logCol >= 0) setSidCol(colDef.logCol);
                     const t = e.target.tagName; if (t !== "INPUT" && t !== "SELECT" && t !== "BUTTON") focusAnchor();
                   },
-                },
-                  h("td", { "data-sid-cell": `${v}-0`, style: { ...cs(0), whiteSpace: "nowrap", textOverflow: "ellipsis" }, title: l.name }, l.name),
-                  h("td", { "data-sid-cell": `${v}-1`, style: cs(1) }, adaSatuan
-                    ? h("select", { value: l.satuanId || "", onChange: (e) => changeLineSatuan(l.lineId, e.target.value || null), style: { fontSize: 18, border: "none", background: "transparent", fontFamily: F, width: "100%", padding: 0, color: "#111" } },
-                        h("option", { value: "" }, "PCS"), product.satuanList.map((x) => h("option", { key: x.id, value: x.id }, String(x.nama).toUpperCase())))
-                    : (l.satuanNama || "PCS").toUpperCase()),
-                  h("td", { "data-sid-cell": `${v}-2`, style: { ...cs(2), textAlign: "left" } }, h(QtyInput, { value: l.qty, onCommit: (n) => setQtyDirect(l.lineId, n), onKeyNav: navFromEdit(v, 2), sx: { ...sxIn, textAlign: "left" } })),
-                  h("td", { "data-sid-cell": `${v}-3`, style: { ...cs(3), textAlign: "left", color: "#1F3FBF" } }, h(PriceInput, { value: l.price, editable: !!sidOpsi.ubahHarga, edited: !!l.priceEdited, onCommit: (n) => setLinePrice(l.lineId, n), onKeyNav: navFromEdit(v, 3), sx: { ...sxIn, textAlign: "left" } })),
-                  h("td", { style: td }, ""),
-                  h("td", { style: td }, ""),
-                  h("td", { style: { ...td, textAlign: "right" } },
-                    h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 } },
-                      h("button", { onClick: () => removeLine(l.lineId), title: "Hapus baris ini (baris dibiarkan kosong)", style: { border: "none", background: "none", color: COLORS.danger, fontWeight: 700, fontSize: 18, cursor: "pointer", padding: 0, lineHeight: 1 } }, "×"),
-                      h("span", null, formatRibuan(l.price * l.qty)))),
-                );
+                }, sidCols.map((col) => {
+                  if (col.key === "nama") {
+                    return h("td", { key: "nama", "data-sid-cell": `${v}-0`, style: { ...cs(0), whiteSpace: "nowrap", textOverflow: "ellipsis" }, title: l.name },
+                      h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 } },
+                        h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 } }, l.name),
+                        (effPref.showEditBtn && product)
+                          ? h("button", {
+                              type: "button",
+                              title: `Edit produk ${product.name}`,
+                              "aria-label": `Edit produk ${product.name}`,
+                              onClick: (e) => { e.stopPropagation(); openEditProduct(product); },
+                              style: { width: 22, height: 22, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 4, border: "1px solid #C6D5E6", background: "#F3F8FE", color: "#1F55B0", padding: 0, cursor: "pointer" },
+                            }, h(Icon, { name: "pencil", size: 11, color: "#1F55B0" }))
+                          : null));
+                  }
+                  if (col.key === "satuan") {
+                    return h("td", { key: "satuan", "data-sid-cell": `${v}-1`, style: cs(1) }, adaSatuan
+                      ? h("select", { value: l.satuanId || "", onChange: (e) => changeLineSatuan(l.lineId, e.target.value || null), style: { fontSize: 18, border: "none", background: "transparent", fontFamily: F, width: "100%", padding: 0, color: "#111" } },
+                          h("option", { value: "" }, "PCS"), product.satuanList.map((x) => h("option", { key: x.id, value: x.id }, String(x.nama).toUpperCase())))
+                      : (l.satuanNama || "PCS").toUpperCase());
+                  }
+                  if (col.key === "qty") {
+                    return h("td", { key: "qty", "data-sid-cell": `${v}-2`, style: { ...cs(2), textAlign: "left" } }, h(QtyInput, { value: l.qty, onCommit: (n) => setQtyDirect(l.lineId, n), onKeyNav: navFromEdit(v, 2), sx: { ...sxIn, textAlign: "left" } }));
+                  }
+                  if (col.key === "harga") {
+                    return h("td", { key: "harga", "data-sid-cell": `${v}-3`, style: { ...cs(3), textAlign: "left", color: "#1F3FBF" } }, h(PriceInput, { value: l.price, editable: !!sidOpsi.ubahHarga, edited: !!l.priceEdited, onCommit: (n) => setLinePrice(l.lineId, n), onKeyNav: navFromEdit(v, 3), sx: { ...sxIn, textAlign: "left" } }));
+                  }
+                  if (col.key === "hpp") {
+                    return h("td", {
+                      key: "hpp",
+                      title: `HPP satuan: Rp ${formatRibuan(l.hpp || 0)} \u00B7 Total modal baris: Rp ${formatRibuan(lineHpp)}`,
+                      style: { ...td, background: "#FCF9F0", textAlign: "right", color: "#5C4312", fontVariantNumeric: "tabular-nums" },
+                    },
+                      h("div", { style: { display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-end", height: "100%", lineHeight: 1.05 } },
+                        h("span", { style: { fontSize: l.qty > 1 ? 15 : 17, fontWeight: 600 } }, formatRibuan(lineHpp)),
+                        l.qty > 1 ? h("span", { style: { fontSize: 10, color: "#7F6C49" } }, `@${formatRibuan(l.hpp || 0)}`) : null));
+                  }
+                  if (col.key === "discPct") return h("td", { key: "discPct", style: td }, "");
+                  if (col.key === "discRp") return h("td", { key: "discRp", style: td }, "");
+                  if (col.key === "subtotal") {
+                    return h("td", { key: "subtotal", style: { ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" } },
+                      h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 } },
+                        h("button", { onClick: () => removeLine(l.lineId), title: "Hapus baris ini (baris dibiarkan kosong)", style: { border: "none", background: "none", color: COLORS.danger, fontWeight: 700, fontSize: 18, cursor: "pointer", padding: 0, lineHeight: 1 } }, "×"),
+                        h("span", null, formatRibuan(lineSubtotal))));
+                  }
+                  if (col.key === "profit") {
+                    return h("td", {
+                      key: "profit",
+                      title: `Profit sebelum diskon faktur (${sidPct(lineProfit, lineSubtotal)})`,
+                      style: { ...td, background: lineProfit < 0 ? "#FDF0EE" : "#F4FBF6", textAlign: "right", color: lineProfit < 0 ? COLORS.danger : "#146B33", fontVariantNumeric: "tabular-nums" },
+                    },
+                      h("div", { style: { display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "flex-end", height: "100%", lineHeight: 1.05 } },
+                        h("span", { style: { fontSize: 15, fontWeight: 700 } }, formatRibuan(lineProfit)),
+                        lineSubtotal > 0 ? h("span", { style: { fontSize: 10, color: lineProfit < 0 ? COLORS.danger : "#3D7F56" } }, sidPct(lineProfit, lineSubtotal)) : null));
+                  }
+                  return null;
+                }));
               }),
             ),
           ),
@@ -8328,8 +8511,8 @@ function KasirAWStore() {
             onPointerDown: TOUCH ? (e) => { const i = e.target; if (document.activeElement === i) i.blur(); i.inputMode = "text"; } : undefined,
             onFocus: (e) => { if (TOUCH && e.target.inputMode === "text") setTimeout(() => setKetik(true), 150); },
             onBlur: (e) => { if (TOUCH) { e.target.inputMode = "none"; setKetik(false); } },
-            style: { position: "absolute", top: 38 + editV * RH, left: 0, width: "calc(100% - 733px)", height: RH - 1, zIndex: 3, boxSizing: "border-box", border: "none", background: "transparent", padding: "0 6px", fontSize: 18, fontWeight: 700, fontFamily: F, outline: "none" } }),
-          !onLine ? h("div", { style: { position: "absolute", top: 38 + (editV + 1) * RH + 1, left: "50%", display: "flex", zIndex: 6, whiteSpace: "nowrap", pointerEvents: "none" } },
+            style: { position: "absolute", top: 38 + editV * RH, left: 0, width: `calc(100% - ${sideColsWidth + 1}px)`, height: RH - 1, zIndex: 3, boxSizing: "border-box", border: "none", background: "transparent", padding: "0 6px", fontSize: 18, fontWeight: 700, fontFamily: F, outline: "none" } }),
+          (!onLine && effPref.showStokInfo) ? h("div", { style: { position: "absolute", top: 38 + (editV + 1) * RH + 1, left: "50%", display: "flex", zIndex: 6, whiteSpace: "nowrap", pointerEvents: "none" } },
             h("div", { style: { background: "#FF8A00", color: "#fff", fontSize: 12, padding: "2px 8px" } }, `Stok: ${focusP ? (focusP.trackStock ? focusP.stock : "-") : "-"}; Rak:`),
             h("div", { style: { background: "#2E9E2E", color: "#fff", fontSize: 12, padding: "2px 8px" } }, "Scan Barcode, atau ketik kode atau nama barang...!!!")) : null,
         ),
@@ -8343,10 +8526,16 @@ function KasirAWStore() {
               h("select", { disabled: true, style: { fontSize: 13, fontFamily: F, marginLeft: 4 } }, h("option", null, "STANDART (Template 1)"))),
             h("label", { style: { display: "flex", alignItems: "center", gap: 5, opacity: 0.5 } }, h("input", { type: "checkbox", disabled: true }), "Spool After Print"),
             h("label", { style: { display: "flex", alignItems: "center", gap: 5 } }, h("input", { type: "checkbox", checked: sidFormKembali, onChange: (e) => setSidFormKembali(e.target.checked) }), "Form Uang Kembali"),
+            isOwnerUnlocked ? h("button", {
+              type: "button",
+              onClick: () => setShowSidPrefModal(true),
+              title: "Atur kolom tabel, HPP, Profit, & tombol Edit (khusus Mode Bos)",
+              style: { display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 10px", height: 24, background: "#EAF2FA", border: "1px solid #5B89BA", borderRadius: 3, fontSize: 12.5, fontWeight: 700, fontFamily: F, color: "#0F3157", cursor: "pointer" },
+            }, "\u2699 Tampilan") : null,
           ),
-          h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F6 : HOLD(${parkedList.length}) || F8 : SIMPAN || F9 : TAHAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL || ENTER / ANGKA : UBAH QTY || SPASI : GANTI SATUAN || DEL : HAPUS BARIS`),
-          h("div", { style: { display: "flex", gap: 2, flexWrap: "wrap", background: "#17238A", padding: 2 } },
-            h("button", { onClick: () => setShowCheckout(true), disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "SIMPAN (F8)"),
+          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F6 : HOLD(${parkedList.length}) || F8 : SIMPAN || F9 : TAHAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL || ENTER / ANGKA : UBAH QTY || SPASI : GANTI SATUAN || DEL : HAPUS BARIS`) : h("div", { style: { height: 6 } }),
+          h("div", { style: { display: "flex", gap: 3, flexWrap: "wrap", alignItems: "center", background: "#17238A", padding: 3 } },
+            h("button", { onClick: () => setShowCheckout(true), disabled: !adaBarang, style: { ...cbSimpan, ...(!adaBarang ? cbSimpanOff : {}) } }, "SIMPAN (F8)"),
             h("button", { onClick: () => setShowParkName(true), disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "TAHAN (F9)"),
             h("button", { onClick: () => setShowParked(true), disabled: parkedList.length === 0, style: { ...cb, ...(parkedList.length === 0 ? cbOff : {}) } }, `HOLD (F6) ${parkedList.length}`),
             h("button", { onClick: clearCart, disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "KOSONGKAN"),
@@ -8357,15 +8546,23 @@ function KasirAWStore() {
             lastTx ? h("button", { onClick: () => setReceiptTx(lastTx), style: cb }, "CETAK ULANG") : null,
           ),
         ),
-        h("div", { style: { flex: "0 0 auto", width: 340, maxWidth: "100%", display: "grid", gridTemplateColumns: "auto 1fr", gap: 3 } },
-          h("div", { style: sumLab }, "Subtotal"), h("div", { style: sumVal }, formatRibuan(cartSubtotal)),
-          h("div", { style: sumLab }, "Disc."),
-          h("div", { style: { display: "flex", gap: 3 } },
-            h("select", { value: discountType, onChange: (e) => { setDiscountType(e.target.value); if (e.target.value === "none") setDiscountValue(""); }, style: { fontSize: 14, height: 28, fontFamily: F } },
-              h("option", { value: "none" }, "-"), h("option", { value: "nominal" }, "Rp"), h("option", { value: "persen" }, "%")),
-            h("input", { type: "text", inputMode: "numeric", disabled: discountType === "none", value: discountType === "persen" ? discountValue : formatRibuan(discountValue), onChange: (e) => setDiscountValue(e.target.value.replace(/\D/g, "")), placeholder: discountAmount > 0 ? "" : "0", style: { ...sumVal, flex: 1, minWidth: 0, width: "100%" } })),
-          h("div", { style: sumLab }, "PPN"), h("div", { style: sumVal }, ""),
-          h("div", { style: sumLab }, "Grandtotal"), h("div", { style: { ...sumVal, fontWeight: 800 } }, formatRibuan(cartTotal)),
+        h("div", { style: { flex: "0 0 auto", width: 340, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 4 } },
+          h("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr", gap: 3 } },
+            h("div", { style: sumLab }, "Subtotal"), h("div", { style: sumVal }, formatRibuan(cartSubtotal)),
+            h("div", { style: sumLab }, "Disc."),
+            h("div", { style: { display: "flex", gap: 3 } },
+              h("select", { value: discountType, onChange: (e) => { setDiscountType(e.target.value); if (e.target.value === "none") setDiscountValue(""); }, style: { fontSize: 14, height: 28, fontFamily: F } },
+                h("option", { value: "none" }, "-"), h("option", { value: "nominal" }, "Rp"), h("option", { value: "persen" }, "%")),
+              h("input", { type: "text", inputMode: "numeric", disabled: discountType === "none", value: discountType === "persen" ? discountValue : formatRibuan(discountValue), onChange: (e) => setDiscountValue(e.target.value.replace(/\D/g, "")), placeholder: discountAmount > 0 ? "" : "0", style: { ...sumVal, flex: 1, minWidth: 0, width: "100%" } })),
+            h("div", { style: sumLab }, "PPN"), h("div", { style: sumVal }, ""),
+            h("div", { style: sumLab }, "Grandtotal"), h("div", { style: { ...sumVal, fontWeight: 800 } }, formatRibuan(cartTotal))),
+          effPref.showRingkasanLaba ? h("div", {
+            title: discountAmount > 0 ? "Profit sudah memperhitungkan diskon faktur" : "Ringkasan khusus Mode Bos",
+            style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "4px 8px", background: "#FFF9EA", border: "1px solid #DCC27C", borderRadius: 3, fontSize: 12.5, fontFamily: F, fontVariantNumeric: "tabular-nums" },
+          },
+            h("span", { style: { color: "#5C4312", fontWeight: 700 } }, `HPP: ${formatRibuan(totalCartHpp)}`),
+            h("span", { style: { color: totalCartProfit < 0 ? COLORS.danger : "#146B33", fontWeight: 800 } },
+              `PROFIT: ${formatRibuan(totalCartProfit)}${cartTotal > 0 ? ` (${sidPct(totalCartProfit, cartTotal)})` : ""}`)) : null,
         ),
       ),
       // ---- Daftar saran barang (muncul di atas baris input kuning)
@@ -8381,6 +8578,14 @@ function KasirAWStore() {
             h("div", { style: { flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, p.name),
             h("div", { style: { fontSize: 15, whiteSpace: "nowrap", color: "#1F3FBF" } }, p.variablePrice ? "Harga sesuai input" : formatRibuan(p.price)),
             h("div", { style: { fontSize: 13, whiteSpace: "nowrap", minWidth: 70, textAlign: "right", color: p.trackStock && p.stock <= (p.stokMinimal ?? 3) ? COLORS.danger : "#555" } }, p.trackStock ? `Stok ${p.stock}` : "Tanpa stok"),
+            effPref.showEditBtn ? h("button", {
+              type: "button",
+              title: `Edit produk ${p.name}`,
+              "aria-label": `Edit produk ${p.name}`,
+              onMouseDown: (e) => { e.preventDefault(); e.stopPropagation(); },
+              onClick: (e) => { e.preventDefault(); e.stopPropagation(); openEditProduct(p); },
+              style: { width: 28, height: 28, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 4, border: "1px solid #9CB6D4", background: "#F2F7FD", color: "#1F55B0", padding: 0, cursor: "pointer" },
+            }, h(Icon, { name: "pencil", size: 13, color: "#1F55B0" })) : null,
           )),
         );
       })() : null,
@@ -8658,6 +8863,7 @@ function KasirAWStore() {
     showCheckout ? ((kasirTampilan === "sid" && !sidPayLain) ? h(SidPayModal, { total: cartTotal, qty: cart.reduce((a, l) => a + l.qty, 0), cashGiven, setCashGiven, change, saving: savingTx, metode: sidMetode, presetCustomer: sidCustomer, customers, onClose: () => setShowCheckout(false), onConfirm: completeCheckout, onUtang: completeAsUtang, onLain: () => setSidPayLain(true) }) : h(CheckoutModal, { cartItems: cart, cartSubtotal, discountAmount, cartTotal, cashGiven, setCashGiven, change, saving: savingTx, onClose: () => setShowCheckout(false), onConfirm: completeCheckout, onUtang: completeAsUtang, onPribadi: completeAsPribadi, customers, ...(kasirTampilan === "sid" ? { presetMode: (sidMetode === "utang" && !sidPayLain) ? "utang" : "bayar", presetMetode: sidMetode === "utang" ? "tunai" : sidMetode, presetCustomer: sidCustomer } : {}) })) : null,
     receiptTx ? h(ReceiptModal, { tx: receiptTx, onClose: () => setReceiptTx(null), onPrint: printReceipt, namaToko }) : null,
     editingProduct ? h(ProductForm, { modeKasir: !isOwnerUnlocked, product: editingProduct, products, photos, suppliers, hppHistory, onClose: () => setEditingProduct(null), onSave: saveProduct, onDelete: editingProduct.id && isOwnerUnlocked ? () => deleteProduct(editingProduct.id) : null, onOpenStockIn: (p) => setStockInFor(p) }) : null,
+    (showSidPrefModal && isOwnerUnlocked) ? h(SidTablePrefModal, { value: sidTblPref, onClose: () => setShowSidPrefModal(false), onSave: (next) => { saveSidTblPref(next); setShowSidPrefModal(false); } }) : null,
     stockInFor ? h(StockInModal, { product: stockInFor, suppliers, onClose: () => setStockInFor(null), onSave: saveStockIn }) : null,
     showBukaShift ? h(BukaShiftModal, { onClose: () => setShowBukaShift(false), onConfirm: openShift, staffList }) : null,
     showCatatUtang ? h(CatatUtangModal, { customers, onClose: () => setShowCatatUtang(false), onSubmit: submitCatatUtang }) : null,
