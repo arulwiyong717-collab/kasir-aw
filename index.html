@@ -2,7 +2,15 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B443F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kasir AW Store">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230B443F'/%3E%3Ctext x='96' y='122' text-anchor='middle' font-family='Arial,sans-serif' font-size='84' font-weight='800' fill='%23FFFFFF'%3EAW%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230B443F'/%3E%3Ctext x='96' y='122' text-anchor='middle' font-family='Arial,sans-serif' font-size='84' font-weight='800' fill='%23FFFFFF'%3EAW%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Kasir%20AW%20Store%22%2C%22short_name%22%3A%22Kasir%20AW%22%2C%22start_url%22%3A%22.%2F%22%2C%22scope%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22any%22%2C%22background_color%22%3A%22%230B443F%22%2C%22theme_color%22%3A%22%230B443F%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2520viewBox%3D%270%25200%2520192%2520192%27%253E%253Crect%2520width%3D%27192%27%2520height%3D%27192%27%2520rx%3D%2736%27%2520fill%3D%27%25230B443F%27%2F%253E%253Ctext%2520x%3D%2796%27%2520y%3D%27122%27%2520text-anchor%3D%27middle%27%2520font-family%3D%27Arial%2Csans-serif%27%2520font-size%3D%2784%27%2520font-weight%3D%27800%27%2520fill%3D%27%2523FFFFFF%27%253EAW%253C%2Ftext%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%7D">
 <title>Kasir AW Store</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
@@ -15,6 +23,9 @@
   body { margin: 0; }
   button { cursor: pointer; font-family: inherit; }
   input, textarea, select { font-family: inherit; }
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html, body { overscroll-behavior-y: contain; }
+  }
   .quagga-target { position: relative; width: 100%; max-width: 380px; aspect-ratio: 4 / 3; margin: 0 auto; border-radius: 12px; overflow: hidden; background: #000; }
   .quagga-target video, .quagga-target canvas { position: absolute; top: 0; left: 0; width: 100% !important; height: 100% !important; object-fit: cover; }
 </style>
@@ -1239,15 +1250,16 @@ function DkAdjustModal({ wallet, onClose, onSave }) {
   );
 }
 
-function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocket, presetToWalletId, presetToPocket, onClose, onSave, onDelete }) {
-  const firstWallet = (wallets && wallets[0]) ? wallets[0].id : DK_DEFAULT_WALLET_ID;
+function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocket, presetToWalletId, presetToPocket, karyawanOnly = false, onClose, onSave, onDelete }) {
+  const firstWallet = karyawanOnly ? DK_DEFAULT_WALLET_ID : ((wallets && wallets[0]) ? wallets[0].id : DK_DEFAULT_WALLET_ID);
   const secondWallet = (wallets && wallets[1]) ? wallets[1].id : firstWallet;
 
   const initAmtStr = initialTx ? String(initialTx.amount || dkTxAmountTotal(initialTx) || "") : "";
-  const [kind, setKind] = useState(initialTx ? (initialTx.kind === "adjust" ? "keluar" : initialTx.kind) : (presetKind || "keluar"));
-  const [walletId, setWalletId] = useState(initialTx ? initialTx.walletId : (presetWalletId || firstWallet));
-  const initWalletObj = (wallets || []).find((w) => w.id === (initialTx ? initialTx.walletId : (presetWalletId || firstWallet)));
-  const smartPocket = initWalletObj && (Number(initWalletObj.cash) || 0) <= 0 && (Number(initWalletObj.digital) || 0) > 0 ? "digital" : "cash";
+  const initKind = initialTx ? (initialTx.kind === "adjust" ? "keluar" : initialTx.kind) : (presetKind || "keluar");
+  const [kind, setKind] = useState(karyawanOnly && initKind === "transfer" ? "keluar" : initKind);
+  const [walletId, setWalletId] = useState(karyawanOnly ? DK_DEFAULT_WALLET_ID : (initialTx ? initialTx.walletId : (presetWalletId || firstWallet)));
+  const initWalletObj = (wallets || []).find((w) => w.id === (karyawanOnly ? DK_DEFAULT_WALLET_ID : (initialTx ? initialTx.walletId : (presetWalletId || firstWallet))));
+  const smartPocket = !karyawanOnly && initWalletObj && (Number(initWalletObj.cash) || 0) <= 0 && (Number(initWalletObj.digital) || 0) > 0 ? "digital" : "cash";
   const [pocket, setPocket] = useState(initialTx ? (initialTx.pocket || "cash") : (presetPocket || smartPocket));
   const [expr, setExpr] = useState(initAmtStr);
   const [cashAmount, setCashAmount] = useState(initialTx ? String(initialTx.cashAmount || "") : "");
@@ -1259,7 +1271,7 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
   const [customCat, setCustomCat] = useState("");
   const [note, setNote] = useState(initialTx ? (initialTx.note || "") : "");
   const [date, setDate] = useState(initialTx ? (initialTx.date || todayStr()) : todayStr());
-  const [syncToKas, setSyncToKas] = useState(false);
+  const [syncToKas, setSyncToKas] = useState(!!karyawanOnly);
   const [showMore, setShowMore] = useState(false);
   const [pickerMode, setPickerMode] = useState(null); // null | "wallet" | "toWallet" | "category"
   const [showKeypad, setShowKeypad] = useState(true);
@@ -1279,7 +1291,7 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
   const valid = amtNum > 0 && !sameTransferTarget;
 
   const warnInsufficient = (() => {
-    if (!srcW || amtNum <= 0) return "";
+    if (karyawanOnly || !srcW || amtNum <= 0) return "";
     if (kind === "keluar") {
       if (pocket === "cash" && srcW.cash < amtNum) return `Tunai ${srcW.name} cuma ${dkFmtIdr(srcW.cash)} (akan minus).`;
       if (pocket === "digital" && srcW.digital < amtNum) return `Saldo ${srcW.name} cuma ${dkFmtIdr(srcW.digital)} (akan minus).`;
@@ -1371,7 +1383,7 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
       h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: ML.card, borderBottom: `1px solid ${ML.line}` } },
         h("div", { style: { display: "flex", alignItems: "center", gap: 14 } },
           h("button", { type: "button", onClick: onClose, "aria-label": "Tutup", style: { background: "none", border: "none", color: ML.text, padding: 4, display: "flex", cursor: "pointer" } }, h(Icon, { name: "x", size: 22, color: ML.text })),
-          h("div", { style: { fontWeight: 700, fontSize: 17 } }, initialTx ? "Ubah transaksi" : "Tambah transaksi"),
+          h("div", { style: { fontWeight: 700, fontSize: 17 } }, initialTx ? "Ubah transaksi" : (karyawanOnly ? "Catat Masuk / Keluar (Kas Toko)" : "Tambah transaksi")),
         ),
         initialTx && onDelete ? h("button", {
           type: "button", "aria-label": "Hapus transaksi",
@@ -1380,10 +1392,10 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
         }, h(Icon, { name: "trash2", size: 17, color: ML.expense }), "Hapus") : null,
       ),
 
-      // Segmented Pengeluaran | Pemasukan | Pindah / Tukar
+      // Segmented Pengeluaran | Pemasukan | (Pindah / Tukar khusus Mode Bos)
       h("div", { style: { padding: "8px 14px 6px", background: ML.card } },
         h("div", { style: { display: "flex", background: "#141414", padding: 3, borderRadius: 999, border: `1px solid ${ML.line}` } },
-          [["keluar", "Pengeluaran"], ["masuk", "Pemasukan"], ["transfer", "Pindah / Tukar"]].map(([id, label]) => h("button", {
+          (karyawanOnly ? [["keluar", "Pengeluaran"], ["masuk", "Pemasukan"]] : [["keluar", "Pengeluaran"], ["masuk", "Pemasukan"], ["transfer", "Pindah / Tukar"]]).map(([id, label]) => h("button", {
             key: id, type: "button",
             onClick: () => { setKind(id); if (id === "transfer" && pocket === "campur") setPocket("cash"); },
             style: {
@@ -1398,22 +1410,30 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
 
       // Scrollable Form Rows
       h("div", { style: { flex: 1, overflowY: "auto", background: ML.bg } },
-        // Wallet Row
-        h("button", { type: "button", onClick: () => setPickerMode("wallet"), style: { ...rowStyle, cursor: "pointer" } },
-          srcW ? h(DkIconBadge, { icon: srcW.icon, color: srcW.color, size: 28 }) : h(Icon, { name: "wallet", size: 22, color: ML.sub }),
-          h("div", { style: { flex: 1, minWidth: 0 } },
-            h("div", { style: { fontSize: 15, fontWeight: 600, color: ML.text } }, srcW ? srcW.name : "Pilih Dompet"),
-            srcW ? h("div", { style: { fontSize: 11.5, color: ML.sub, marginTop: 1, fontVariantNumeric: "tabular-nums" } }, `Tunai ${dkFormatNumDot(srcW.cash)} · Saldo ${dkFormatNumDot(srcW.digital)}`) : null,
-          ),
-          h(Icon, { name: "chevrondown", size: 16, color: ML.sub }),
-        ),
+        // Wallet Row (terkunci ke Kas AW Store & sembunyikan saldo saat Mode Karyawan)
+        karyawanOnly
+          ? h("div", { style: { ...rowStyle, cursor: "default" } },
+              srcW ? h(DkIconBadge, { icon: srcW.icon, color: srcW.color, size: 28 }) : h(Icon, { name: "store", size: 22, color: ML.sub }),
+              h("div", { style: { flex: 1, minWidth: 0 } },
+                h("div", { style: { fontSize: 15, fontWeight: 600, color: ML.text } }, srcW ? srcW.name : "Kas AW Store"),
+                h("div", { style: { fontSize: 11.5, color: ML.sub, marginTop: 1 } }, "Mode Karyawan · Saldo & dompet lain disembunyikan"),
+              ),
+            )
+          : h("button", { type: "button", onClick: () => setPickerMode("wallet"), style: { ...rowStyle, cursor: "pointer" } },
+              srcW ? h(DkIconBadge, { icon: srcW.icon, color: srcW.color, size: 28 }) : h(Icon, { name: "wallet", size: 22, color: ML.sub }),
+              h("div", { style: { flex: 1, minWidth: 0 } },
+                h("div", { style: { fontSize: 15, fontWeight: 600, color: ML.text } }, srcW ? srcW.name : "Pilih Dompet"),
+                srcW ? h("div", { style: { fontSize: 11.5, color: ML.sub, marginTop: 1, fontVariantNumeric: "tabular-nums" } }, `Tunai ${dkFormatNumDot(srcW.cash)} · Saldo ${dkFormatNumDot(srcW.digital)}`) : null,
+              ),
+              h(Icon, { name: "chevrondown", size: 16, color: ML.sub }),
+            ),
 
-        // Kantong Tunai / Saldo / Campur (compact 1-row)
+        // Kantong Tunai / Saldo / (Campur khusus Mode Bos)
         h("div", { style: { display: "flex", gap: 6, padding: "6px 16px 8px", borderBottom: `1px solid ${ML.lineSoft}` } },
           [
             ["cash", "Tunai"],
             ["digital", "Saldo Digital"],
-            ...(kind !== "transfer" ? [["campur", "Campur"]] : []),
+            ...(!karyawanOnly && kind !== "transfer" ? [["campur", "Campur"]] : []),
           ].map(([pId, pLab]) => h("button", {
             key: pId, type: "button", onClick: () => setPocket(pId),
             style: {
@@ -1510,8 +1530,19 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
           h("button", { type: "button", "aria-label": "Hari berikutnya", onClick: () => setDate((d) => dkShiftDate(d, 1)), style: { width: 32, height: 32, borderRadius: "50%", border: "none", background: ML.elev, color: ML.green, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" } }, h(Icon, { name: "chevronright", size: 16, color: ML.green })),
         ),
 
+        // Mode Karyawan: tampilkan centang sinkron Laporan Kas & Shift langsung agar tidak tersembunyi
+        (karyawanOnly && !initialTx && kind !== "transfer" && pocket !== "campur") ? h("div", { style: { padding: "8px 16px 2px" } },
+          h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, background: ML.greenTint, borderRadius: 12, padding: "9px 12px", fontSize: 12, cursor: "pointer" } },
+            h("input", { type: "checkbox", checked: syncToKas, onChange: (e) => setSyncToKas(e.target.checked), style: { marginTop: 2, accentColor: ML.green } }),
+            h("div", null,
+              h("div", { style: { fontWeight: 700, color: "#A7F3D0" } }, "Catat juga ke Laporan Kas & Shift Toko"),
+              h("div", { style: { color: ML.sub, fontSize: 11, marginTop: 1 } }, "Otomatis masuk hitungan laci/shift aktif."),
+            ),
+          ),
+        ) : null,
+
         // TAMBAHKAN LEBIH BANYAK DETAIL
-        h("div", { style: { padding: "14px 16px", textAlign: "center" } },
+        h("div", { style: { padding: "10px 16px", textAlign: "center" } },
           h("button", {
             type: "button", onClick: () => setShowMore((v) => !v),
             style: { background: "none", border: "none", color: ML.green, fontSize: 12.5, fontWeight: 700, letterSpacing: 0.5, cursor: "pointer" },
@@ -1519,7 +1550,7 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
         ),
 
         showMore ? h("div", { style: { padding: "0 16px 14px", display: "flex", flexDirection: "column", gap: 10 } },
-          (!initialTx && walletId === DK_DEFAULT_WALLET_ID && kind !== "transfer" && pocket !== "campur") ? h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, background: ML.greenTint, borderRadius: 12, padding: 12, fontSize: 12.5, cursor: "pointer" } },
+          (!karyawanOnly && !initialTx && walletId === DK_DEFAULT_WALLET_ID && kind !== "transfer" && pocket !== "campur") ? h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, background: ML.greenTint, borderRadius: 12, padding: 12, fontSize: 12.5, cursor: "pointer" } },
             h("input", { type: "checkbox", checked: syncToKas, onChange: (e) => setSyncToKas(e.target.checked), style: { marginTop: 2, accentColor: ML.green } }),
             h("div", null,
               h("div", { style: { fontWeight: 700, color: "#A7F3D0" } }, "Catat juga ke Laporan Kas & Shift Toko"),
@@ -1631,19 +1662,39 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
   );
 }
 
-function QuickDompetTxWrapper({ onClose, onAddKas, onDeleteKasById, onSaved }) {
+function QuickDompetTxWrapper({ karyawanOnly = false, shiftKasir = "", onClose, onAddKas, onDeleteKasById, onSaved }) {
   const { wallets, loadingWallets } = useDompetKeuangan(todayStr().slice(0, 7), false);
+  const scopedWallets = karyawanOnly
+    ? (wallets || []).filter((w) => w.id === DK_DEFAULT_WALLET_ID)
+    : wallets;
   if (loadingWallets && (!wallets || wallets.length === 0)) {
     return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", zIndex: 110, display: "flex", alignItems: "center", justifyContent: "center" } },
       h("div", { style: { background: ML.card, color: ML.text, padding: "16px 24px", borderRadius: 14, border: `1px solid ${ML.line}`, fontSize: 14, fontWeight: 600 } }, "Memuat dompet..."));
   }
+  const fallbackWallets = karyawanOnly && scopedWallets.length === 0
+    ? [{ id: DK_DEFAULT_WALLET_ID, name: "Kas AW Store", icon: "store", color: "#0F5C56", cash: 0, digital: 0, total: 0 }]
+    : scopedWallets;
   return h(DkTxModal, {
-    wallets,
+    wallets: fallbackWallets,
     presetKind: "keluar",
+    presetWalletId: karyawanOnly ? DK_DEFAULT_WALLET_ID : undefined,
+    karyawanOnly,
     onClose,
     onSave: async (data) => {
-      await dkSaveTx({ ...data, fromQuick: true }, null, wallets, onAddKas, onDeleteKasById);
-      if (onSaved) onSaved(data);
+      const payload = karyawanOnly
+        ? {
+            ...data,
+            walletId: DK_DEFAULT_WALLET_ID,
+            kind: data.kind === "masuk" ? "masuk" : "keluar",
+            toWalletId: null,
+            toPocket: null,
+            byMode: "karyawan",
+            ...(shiftKasir ? { oleh: shiftKasir } : {}),
+            fromQuick: true,
+          }
+        : { ...data, ...(shiftKasir ? { oleh: shiftKasir } : {}), fromQuick: true };
+      await dkSaveTx(payload, null, wallets, onAddKas, onDeleteKasById);
+      if (onSaved) onSaved(payload);
     },
   });
 }
@@ -3402,7 +3453,7 @@ function StaffManager({ staffList, onAdd, onUpdate, onRemove }) {
   );
 }
 
-function CadanganTab({ kasirTampilan, onChangeKasirTampilan, layarPenuh, onChangeLayarPenuh, onToggleFullscreen, isFs, sidOpsi = {}, onChangeSidOpsi, lastExportAt, exporting, restoring, backupMsg, onFullExport, onRestore, onExportExcel, onExcelFile, backupIntervalDays, onChangeInterval, onOpenReset, namaToko, onChangeNamaToko, ownerPin, onChangeOwnerPin, staffList, onAddStaff, onUpdateStaff, onRemoveStaff, izinkanStokMinusGlobal, onChangeIzinkanStokMinusGlobal, onCariKasHantu }) {
+function CadanganTab({ kasirTampilan, onChangeKasirTampilan, layarPenuh, onChangeLayarPenuh, jagaLayarNyala, onChangeJagaLayarNyala, isStandalone, canInstallPwa, onInstallPwa, onToggleFullscreen, isFs, sidOpsi = {}, onChangeSidOpsi, lastExportAt, exporting, restoring, backupMsg, onFullExport, onRestore, onExportExcel, onExcelFile, backupIntervalDays, onChangeInterval, onOpenReset, namaToko, onChangeNamaToko, ownerPin, onChangeOwnerPin, staffList, onAddStaff, onUpdateStaff, onRemoveStaff, izinkanStokMinusGlobal, onChangeIzinkanStokMinusGlobal, onCariKasHantu }) {
   const restoreRef = useRef(null);
   const excelRef = useRef(null);
   const daysSince = lastExportAt ? Math.floor((Date.now() - new Date(lastExportAt).getTime()) / 86400000) : null;
@@ -3419,11 +3470,26 @@ function CadanganTab({ kasirTampilan, onChangeKasirTampilan, layarPenuh, onChang
           return h("button", { key: o.v, onClick: () => onChangeKasirTampilan && onChangeKasirTampilan(o.v), style: { flex: "1 1 200px", padding: "10px 12px", borderRadius: 8, border: `1px solid ${sel ? COLORS.teal : COLORS.border}`, background: sel ? COLORS.teal : "#fff", color: sel ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13 } }, o.label);
         }),
       ),
-      h("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${COLORS.border}` } },
-        h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13, minHeight: 44 } },
-          h("input", { type: "checkbox", checked: !!layarPenuh, onChange: (e) => onChangeLayarPenuh && onChangeLayarPenuh(e.target.checked), style: { width: 20, height: 20, marginTop: 2 } }),
-          h("span", null, "Layar penuh otomatis di halaman Kasir (perangkat ini). Bar alamat browser disembunyikan supaya layar lebih lebar, terutama di HP. Mode SID sudah otomatis layar penuh.")),
-        h("button", { onClick: onToggleFullscreen, style: { marginTop: 6, minHeight: 44, padding: "0 16px", borderRadius: 8, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, fontWeight: 700, fontSize: 13 } }, isFs ? "Keluar layar penuh sekarang" : "Masuk layar penuh sekarang")),
+      h("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${COLORS.border}`, display: "flex", flexDirection: "column", gap: 10 } },
+        h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13, minHeight: 36, cursor: "pointer" } },
+          h("input", { type: "checkbox", checked: !!jagaLayarNyala, onChange: (e) => onChangeJagaLayarNyala && onChangeJagaLayarNyala(e.target.checked), style: { width: 20, height: 20, marginTop: 2 } }),
+          h("span", null, "Jaga layar HP/tablet tetap menyala selama membuka tab Kasir (mencegah layar mati sendiri & keluar dari layar penuh saat melayani).")),
+        !isStandalone ? h(React.Fragment, null,
+          h("label", { style: { display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13, minHeight: 36, cursor: "pointer" } },
+            h("input", { type: "checkbox", checked: !!layarPenuh, onChange: (e) => onChangeLayarPenuh && onChangeLayarPenuh(e.target.checked), style: { width: 20, height: 20, marginTop: 2 } }),
+            h("span", null, "Otomatis masuk layar penuh browser saat tab Kasir diketuk (aktif kembali otomatis setelah layar tablet bangun dari tidur). Matikan ini jika tidak ingin notifikasi hitam Chrome muncul.")),
+          h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+            h("button", { type: "button", onClick: onToggleFullscreen, style: { minHeight: 44, padding: "0 16px", borderRadius: 8, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, fontWeight: 700, fontSize: 13 } }, isFs ? "Keluar layar penuh sekarang" : "Masuk layar penuh sekarang"),
+            canInstallPwa ? h("button", { type: "button", onClick: onInstallPwa, style: { minHeight: 44, padding: "0 16px", borderRadius: 8, border: "none", background: COLORS.teal, color: "#fff", fontWeight: 700, fontSize: 13 } }, "Instal Aplikasi ke Layar Utama") : null,
+          ),
+          h("div", { style: { background: "#EEF6F3", border: `1px solid #B7D8CE`, borderRadius: 8, padding: "10px 12px", fontSize: 12, color: COLORS.ink, lineHeight: 1.5 } },
+            h("div", { style: { fontWeight: 700, color: COLORS.tealDark, marginBottom: 3 } }, "Supaya layar penuh PERMANEN & bebas popup hitam Chrome di Tablet/HP:"),
+            "Kotak hitam \"Tarik dari atas...\" itu bawaan keamanan Android Chrome saat memakai layar penuh browser biasa (tidak bisa disembunyikan oleh website). Solusi permanennya: buka di Chrome lalu ketuk menu ",
+            h("b", null, "\u22EE \u2192 \"Tambahkan ke layar utama\" / \"Instal aplikasi\""),
+            ", lalu buka Kasir AW Store dari ikon aplikasi di layar utama. Layar akan selalu penuh walau tablet mati/nyala & tanpa popup hitam."),
+        ) : h("div", { style: { background: "#E7F3E8", border: `1px solid #A7D7B1`, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: "#14532D", fontWeight: 600 } },
+          "Sudah berjalan sebagai Aplikasi Layar Utama (layar penuh permanen tanpa popup hitam browser)."),
+      ),
       (kasirTampilan === "sid") ? h("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${COLORS.border}`, display: "flex", flexDirection: "column", gap: 14 } },
         h("div", null,
           h("div", { style: { fontWeight: 600, fontSize: 13, marginBottom: 6 } }, "Kalau barang yang sama diketik / di-scan lagi"),
@@ -8260,6 +8326,16 @@ function KasirAWStore() {
   // Disimpan lokal (shared=false) jadi tiap HP/laptop bisa beda. Cara kerja kasir sama persis.
   const [kasirTampilan, setKasirTampilan] = useState("modern");
   const [layarPenuh, setLayarPenuh] = useState(false);
+  const [jagaLayarNyala, setJagaLayarNyala] = useState(true);
+  const [isStandalone, setIsStandalone] = useState(() => {
+    try {
+      return !!(
+        (window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches))
+        || window.navigator.standalone === true
+      );
+    } catch (e) { return false; }
+  });
+  const [pwaInstallPrompt, setPwaInstallPrompt] = useState(null);
   const [winW, setWinW] = useState(typeof window !== "undefined" ? window.innerWidth : 1200);
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const [sidCustomer, setSidCustomer] = useState("");
@@ -8295,7 +8371,18 @@ function KasirAWStore() {
   };
   const saveSidOpsi = (patch) => { const next = { ...sidOpsi, ...patch }; setSidOpsi(next); window.storage.set("pref-sid-opsi", JSON.stringify(next), false).catch(() => {}); };
   const saveKasirTampilan = (v) => { setKasirTampilan(v); window.storage.set("pref-kasir-tampilan", v, false).catch(() => {}); };
-  const saveLayarPenuh = (v) => { setLayarPenuh(!!v); window.storage.set("pref-kasir-layarpenuh", v ? "1" : "0", false).catch(() => {}); };
+  const saveLayarPenuh = (v) => {
+    const b = !!v;
+    setLayarPenuh(b);
+    userExitedFsRef.current = !b;
+    sessionWantFsRef.current = b;
+    window.storage.set("pref-kasir-layarpenuh", b ? "1" : "0", false).catch(() => {});
+  };
+  const saveJagaLayarNyala = (v) => {
+    const b = !!v;
+    setJagaLayarNyala(b);
+    window.storage.set("pref-kasir-wakelock", b ? "1" : "0", false).catch(() => {});
+  };
   const [showBelanjaStokFull, setShowBelanjaStokFull] = useState(false);
   const [servisList, setServisList] = useState([]);
   const [loadingServis, setLoadingServis] = useState(true);
@@ -9535,6 +9622,7 @@ function KasirAWStore() {
     window.storage.get("pref-sid-opsi", false).then((r) => { if (r) { try { const o = JSON.parse(r.value); setSidOpsi({ barisBaru: !!o.barisBaru, ubahHarga: !!o.ubahHarga }); } catch (e) {} } }).catch(() => {});
     window.storage.get("pref-kasir-tampilan", false).then((r) => { if (r && (r.value === "sid" || r.value === "modern")) setKasirTampilan(r.value); }).catch(() => {});
     window.storage.get("pref-kasir-layarpenuh", false).then((r) => { if (r) setLayarPenuh(r.value === "1"); }).catch(() => {});
+    window.storage.get("pref-kasir-wakelock", false).then((r) => { if (r) setJagaLayarNyala(r.value !== "0"); }).catch(() => {});
     window.storage.get("pengaturan-cetak").then((r) => { if (!r) return; try { setAutoPrintEnabled(!!JSON.parse(r.value).autoPrint); } catch (e) {} }).catch(() => {});
     window.storage.get("pengaturan-toko").then((r) => {
       if (!r) return;
@@ -9888,7 +9976,7 @@ function KasirAWStore() {
     const handler = (e) => {
       if (e.key === "F10") { e.preventDefault(); setShowQuickCatatan((v) => !v); return; }
       if (e.altKey && (e.key === "c" || e.key === "C")) { e.preventDefault(); setShowQuickCatatan((v) => !v); return; }
-      if (e.key === "F4" && isOwnerUnlocked && !showCheckout && !showJasa) { e.preventDefault(); setShowQuickDompetTx((v) => !v); return; }
+      if (e.key === "F4" && !showCheckout && !showJasa) { e.preventDefault(); setShowQuickDompetTx((v) => !v); return; }
       if (e.key === "F7" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (!showCheckout) setShowJasa(true); }
       else if (e.key === "F8") { e.preventDefault(); if (cart.length > 0 && !showCheckout && !showJasa) setShowCheckout(true); }
       else if (e.key === "F9" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (cart.length > 0 && !showCheckout) setShowParkName(true); }
@@ -9897,7 +9985,7 @@ function KasirAWStore() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [cart, showCheckout, showJasa, kasirTampilan, tab, kasirView, parkedList, isOwnerUnlocked]);
+  }, [cart, showCheckout, showJasa, kasirTampilan, tab, kasirView, parkedList]);
 
   // Header tampilan SID (Nama Pelanggan & Pembayaran) dikosongkan lagi begitu keranjang habis (transaksi selesai/dikosongkan).
   const prevCartLenRef = useRef(0);
@@ -9918,7 +10006,18 @@ function KasirAWStore() {
   // Browser WAJIB menunggu 1x klik/tekan tombol dari user sebelum boleh full screen, jadi "otomatis"
   // = begitu user pertama kali klik/tekan tombol/scan di tab Kasir, layar langsung penuh (sekali saja
   // per masuk tab Kasir; kalau user keluar pakai Esc, tidak dipaksa masuk lagi sampai balik ke tab ini).
+  // ---- FULL SCREEN, PWA STANDALONE & WAKE LOCK ----
+  // Catatan: Android Chrome otomatis keluar dari Fullscreen API saat layar tidur & memblokir
+  // panggilan ulang tanpa sentuhan user. Maka: (1) jika sudah diinstal sebagai PWA (isStandalone),
+  // jangan panggil requestFullscreen() agar bebas popup hitam Chrome & tak pernah keluar;
+  // (2) jika di tab browser biasa, hormati tombol KELUAR FULL (userExitedFsRef), aktifkan ulang
+  // otomatis pada sentuhan berikutnya setelah bangun tidur jika diinginkan (layarPenuh / sessionWantFsRef),
+  // dan jaga layar tetap menyala memakai Screen Wake Lock API selama di tab Kasir.
   const [isFs, setIsFs] = useState(false);
+  const [fsWakeTick, setFsWakeTick] = useState(0);
+  const userExitedFsRef = useRef(false);
+  const sessionWantFsRef = useRef(false);
+  const wakeLockRef = useRef(null);
   const [winH, setWinH] = useState(typeof window !== "undefined" ? window.innerHeight : 800);
   const sidTblRef = useRef(null);
   const [tblH, setTblH] = useState(0);
@@ -9926,7 +10025,7 @@ function KasirAWStore() {
   const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
   const masukFullscreen = () => {
     try {
-      if (fsElement()) return;
+      if (isStandalone || fsElement()) return;
       const d = document.documentElement;
       const r = d.requestFullscreen || d.webkitRequestFullscreen || d.mozRequestFullScreen || d.msRequestFullscreen;
       if (r) { const pr = r.call(d); if (pr && pr.catch) pr.catch(() => {}); }
@@ -9934,30 +10033,96 @@ function KasirAWStore() {
   };
   const toggleFullscreen = () => {
     try {
+      if (isStandalone) return;
       if (fsElement()) {
+        userExitedFsRef.current = true;
+        sessionWantFsRef.current = false;
         const x = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
         if (x) { const pr = x.call(document); if (pr && pr.catch) pr.catch(() => {}); }
-      } else masukFullscreen();
+      } else {
+        userExitedFsRef.current = false;
+        sessionWantFsRef.current = true;
+        masukFullscreen();
+      }
+    } catch (e) {}
+  };
+  const handleInstallPwa = async () => {
+    try {
+      if (!pwaInstallPrompt) return;
+      pwaInstallPrompt.prompt();
+      await pwaInstallPrompt.userChoice.catch(() => {});
+      setPwaInstallPrompt(null);
     } catch (e) {}
   };
   useEffect(() => {
     const upd = () => { setIsFs(!!fsElement()); setWinH(window.innerHeight); };
+    const onVis = () => { if (document.visibilityState === "visible") { upd(); setFsWakeTick((n) => n + 1); } };
     const evs = ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange", "MSFullscreenChange"];
     evs.forEach((ev) => document.addEventListener(ev, upd));
+    document.addEventListener("visibilitychange", onVis);
     window.addEventListener("resize", upd);
+    const onBip = (e) => { e.preventDefault(); setPwaInstallPrompt(e); };
+    const onInstalled = () => { setIsStandalone(true); setPwaInstallPrompt(null); };
+    window.addEventListener("beforeinstallprompt", onBip);
+    window.addEventListener("appinstalled", onInstalled);
+    let mq = null;
+    const onMq = () => {
+      try {
+        setIsStandalone(!!((window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || window.matchMedia("(display-mode: fullscreen)").matches)) || window.navigator.standalone === true));
+      } catch (e) {}
+    };
+    try {
+      if (window.matchMedia) {
+        mq = window.matchMedia("(display-mode: standalone)");
+        if (mq.addEventListener) mq.addEventListener("change", onMq);
+        else if (mq.addListener) mq.addListener(onMq);
+      }
+    } catch (e) {}
     upd();
-    return () => { evs.forEach((ev) => document.removeEventListener(ev, upd)); window.removeEventListener("resize", upd); };
+    return () => {
+      evs.forEach((ev) => document.removeEventListener(ev, upd));
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("resize", upd);
+      window.removeEventListener("beforeinstallprompt", onBip);
+      window.removeEventListener("appinstalled", onInstalled);
+      try { if (mq) { if (mq.removeEventListener) mq.removeEventListener("change", onMq); else if (mq.removeListener) mq.removeListener(onMq); } } catch (e) {}
+    };
   }, []);
-  const sidOnFs = (kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") || (layarPenuh && tab === "kasir");
-  useEffect(() => { if (kasirTampilan === "modern") setHeaderCollapsed(isFs); }, [isFs]);  // layar penuh: header ikut diciutkan biar lebih lega
   useEffect(() => {
-    if (!sidOnFs || fsElement()) return;
-    const go = () => { cleanup(); masukFullscreen(); };
+    const release = () => {
+      try { if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; } } catch (e) {}
+    };
+    if (!jagaLayarNyala || tab !== "kasir" || !("wakeLock" in navigator)) { release(); return; }
+    let cancelled = false;
+    const acquire = async () => {
+      try {
+        if (cancelled || document.visibilityState !== "visible" || wakeLockRef.current) return;
+        const lock = await navigator.wakeLock.request("screen");
+        if (cancelled) { lock.release().catch(() => {}); return; }
+        wakeLockRef.current = lock;
+        lock.addEventListener("release", () => { if (wakeLockRef.current === lock) wakeLockRef.current = null; });
+      } catch (e) {}
+    };
+    acquire();
+    const onVisWl = () => { if (document.visibilityState === "visible") acquire(); };
+    document.addEventListener("visibilitychange", onVisWl);
+    return () => { cancelled = true; document.removeEventListener("visibilitychange", onVisWl); release(); };
+  }, [jagaLayarNyala, tab]);
+  const sidOnFs = (kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") || (layarPenuh && tab === "kasir");
+  const shouldAutoFs = !isStandalone && tab === "kasir" && (layarPenuh || sessionWantFsRef.current) && !userExitedFsRef.current;
+  useEffect(() => { if (kasirTampilan === "modern") setHeaderCollapsed(isFs || isStandalone); }, [isFs, isStandalone]);  // layar penuh: header ikut diciutkan biar lebih lega
+  useEffect(() => {
+    if (!shouldAutoFs || fsElement()) return;
+    const go = () => {
+      if (userExitedFsRef.current || isStandalone || fsElement()) { cleanup(); return; }
+      cleanup();
+      masukFullscreen();
+    };
     const evs = ["mousedown", "keydown", "touchend"];
     const cleanup = () => evs.forEach((ev) => window.removeEventListener(ev, go, true));
     evs.forEach((ev) => window.addEventListener(ev, go, true));
     return cleanup;
-  }, [sidOnFs]);
+  }, [shouldAutoFs, fsWakeTick, isFs, isStandalone]);
   useEffect(() => {
     const fill = sidFillRef.current; sidFillRef.current = -1;
     setSidOrder((prev) => { const next = mergeSidOrder(prev, cart, fill); return (next.length === prev.length && next.every((x, i) => x === prev[i])) ? prev : next; });
@@ -11059,7 +11224,7 @@ function KasirAWStore() {
           h("button", { onClick: btPrinterName ? handleDisconnectBtPrinter : handleConnectBtPrinter, disabled: btConnecting, title: btPrinterName ? `Printer: ${btPrinterName} (klik buat putuskan)` : "Hubungkan Printer Bluetooth", style: { ...cbTitle, background: btPrinterName ? "#9BE59B" : "#EAF2FA" } }, btPrinterName ? "Printer ✓" : "Printer"),
           h("button", { onClick: toggleBos, title: isOwnerUnlocked ? "Kunci ke Mode Karyawan" : "Buka Mode Bos (butuh PIN)", style: { ...cbTitle, fontWeight: 800, background: isOwnerUnlocked ? "#FFE7A8" : "#FFB3AD" } }, isOwnerUnlocked ? "\uD83D\uDD13 Kunci ke Mode Karyawan" : "\uD83D\uDD12 Buka Mode Bos"),
           h("button", { type: "button", onClick: () => setShowQuickCatatan(true), title: "Catat Cepat Ide / Bug (F10)", style: { ...cbTitle, background: "#E8F5F2", fontWeight: 700 } }, openCatatanCount > 0 ? `Catatan (${openCatatanCount})` : "Catatan"),
-          h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh (sembunyikan kotak pencarian browser di atas)", style: cbTitle }, isFs ? "KELUAR FULL" : "FULL SCREEN"),
+          !isStandalone ? h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh (sembunyikan kotak pencarian browser di atas)", style: cbTitle }, isFs ? "KELUAR FULL" : "FULL SCREEN") : null,
           h("b", { style: { fontSize: 20, letterSpacing: 0.5, color: "#EAF4FF", fontWeight: 400, paddingLeft: 8 } }, ketik ? "TOTAL " + formatRibuan(cartTotal) : "PENJUALAN TOKO"),
         ),
       ),
@@ -11216,7 +11381,7 @@ function KasirAWStore() {
               style: { display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 10px", height: 24, background: "#EAF2FA", border: "1px solid #5B89BA", borderRadius: 3, fontSize: 12.5, fontWeight: 700, fontFamily: F, color: "#0F3157", cursor: "pointer" },
             }, "\u2699 Tampilan") : null,
           ),
-          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `${isOwnerUnlocked ? "F4 : MASUK/KELUAR || " : ""}F6 : HOLD(${parkedList.length}) || F7 : PULSA/TARIK || F8 : SIMPAN || F9 : TAHAN || F10 : CATATAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL`) : h("div", { style: { height: 6 } }),
+          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F4 : MASUK/KELUAR || F6 : HOLD(${parkedList.length}) || F7 : PULSA/TARIK || F8 : SIMPAN || F9 : TAHAN || F10 : CATATAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL`) : h("div", { style: { height: 6 } }),
           h("div", { style: { display: "flex", gap: 3, flexWrap: "wrap", alignItems: "center", background: "#17238A", padding: 3 } },
             h("button", { onClick: () => setShowCheckout(true), disabled: !adaBarang, style: { ...cbSimpan, ...(!adaBarang ? cbSimpanOff : {}) } }, "SIMPAN (F8)"),
             h("button", { onClick: () => setShowParkName(true), disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "TAHAN (F9)"),
@@ -11224,12 +11389,12 @@ function KasirAWStore() {
             h("button", { onClick: clearCart, disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "KOSONGKAN"),
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: cb }, "KAMERA"),
             h("button", { onClick: openNewProduct, style: cb }, "+ BARANG"),
-            isOwnerUnlocked ? h("button", {
+            h("button", {
               type: "button",
               onClick: () => setShowQuickDompetTx(true),
-              title: "Catat Pemasukan / Pengeluaran / Pindah Dompet langsung tanpa pindah tab (F4)",
+              title: isOwnerUnlocked ? "Catat Pemasukan / Pengeluaran / Pindah Dompet langsung tanpa pindah tab (F4)" : "Catat Pemasukan / Pengeluaran Kas AW Store (F4)",
               style: { ...cb, background: "linear-gradient(#34C759,#1E9E3E)", border: "1px solid #0E5A27", color: "#fff" },
-            }, "MASUK / KELUAR (F4)") : null,
+            }, "MASUK / KELUAR (F4)"),
             h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang Antar Dompet", style: cb }, "PULSA / TARIK TUNAI (F7)"),
             h("button", { onClick: openTodayHistory, style: cb }, "RIWAYAT"),
             lastTx ? h("button", { onClick: () => setReceiptTx(lastTx), style: cb }, "CETAK ULANG") : null,
@@ -11415,12 +11580,12 @@ function KasirAWStore() {
         sidAktif ? null : h("div", { style: { display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap", alignItems: "center" } },
           h("button", { onClick: () => setKasirView("jual"), style: { padding: "7px 16px", borderRadius: 999, border: `1px solid ${kasirView === "jual" ? COLORS.teal : COLORS.border}`, background: kasirView === "jual" ? COLORS.teal : "#fff", color: kasirView === "jual" ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 } }, h(Icon, { name: "shoppingcart", size: 14 }), " Kasir"),
           h("button", { onClick: () => setKasirView("servis"), style: { padding: "7px 16px", borderRadius: 999, border: `1px solid ${kasirView === "servis" ? COLORS.teal : COLORS.border}`, background: kasirView === "servis" ? COLORS.teal : "#fff", color: kasirView === "servis" ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 } }, h(Icon, { name: "wrench", size: 14 }), " Servis / Jasa"),
-          isOwnerUnlocked ? h("button", {
+          h("button", {
             type: "button",
             onClick: () => setShowQuickDompetTx(true),
-            title: "Catat Pemasukan / Pengeluaran / Pindah Dompet tanpa pindah menu (F4)",
+            title: isOwnerUnlocked ? "Catat Pemasukan / Pengeluaran / Pindah Dompet tanpa pindah menu (F4)" : "Catat Pemasukan / Pengeluaran Kas AW Store (F4)",
             style: { marginLeft: "auto", padding: "7px 14px", borderRadius: 999, border: "none", background: "#2DB84C", color: "#fff", fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6, cursor: "pointer", boxShadow: "0 2px 6px rgba(45,184,76,0.28)", whiteSpace: "nowrap" },
-          }, h(Icon, { name: "arrowleftright", size: 14, color: "#fff" }), " Masuk / Keluar") : null,
+          }, h(Icon, { name: "arrowleftright", size: 14, color: "#fff" }), " Masuk / Keluar"),
         ),
         kasirView === "servis" ? h(ServisTab, {
           list: servisList, loading: loadingServis,
@@ -11450,7 +11615,7 @@ function KasirAWStore() {
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "scanline", size: 18 }), " Kamera"),
             h("button", { onClick: openNewProduct, title: "Tambah barang baru tanpa pindah tab", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "plus", size: 18 }), " Barang"),
             h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang (F7)", style: { padding: "0 16px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.gold}`, background: "#fff", color: COLORS.gold, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, "Pulsa / Tarik Tunai"),
-            h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh: lebih lebar, bar browser disembunyikan", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: "#fff", color: COLORS.ink, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, isFs ? "Keluar Layar Penuh" : "Layar Penuh"),
+            !isStandalone ? h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh: lebih lebar, bar browser disembunyikan", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: "#fff", color: COLORS.ink, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, isFs ? "Keluar Layar Penuh" : "Layar Penuh") : null,
           ),
           notFoundMsg ? h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#FBEAE8", color: COLORS.danger, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, marginBottom: 8 } },
             h("span", null, `Barang/barcode "${notFoundMsg}" tidak ditemukan.`),
@@ -11535,7 +11700,7 @@ function KasirAWStore() {
       }) : null,
       showJasa ? h(JasaModal, { onClose: () => setShowJasa(false), onAdd: addKasEntry, onAddToCart: (item) => { setCart((prev) => [...prev, item]); setSidSel(-1); setShowJasa(false); setTimeout(() => queryRef.current && queryRef.current.focus(), 50); } }) : null,
       tab === "cadangan" ? h(CadanganTab, {
-        kasirTampilan, onChangeKasirTampilan: saveKasirTampilan, layarPenuh, onChangeLayarPenuh: saveLayarPenuh, onToggleFullscreen: toggleFullscreen, isFs, sidOpsi, onChangeSidOpsi: saveSidOpsi,
+        kasirTampilan, onChangeKasirTampilan: saveKasirTampilan, layarPenuh, onChangeLayarPenuh: saveLayarPenuh, jagaLayarNyala, onChangeJagaLayarNyala: saveJagaLayarNyala, isStandalone, canInstallPwa: !!pwaInstallPrompt, onInstallPwa: handleInstallPwa, onToggleFullscreen: toggleFullscreen, isFs, sidOpsi, onChangeSidOpsi: saveSidOpsi,
         lastExportAt, exporting, restoring, backupMsg, onFullExport: doFullExport, onRestore: doRestoreFull,
         onExportExcel: doExportProdukExcel, onExcelFile: handleExcelFile,
         backupIntervalDays, onChangeInterval: updateBackupInterval,
@@ -11620,11 +11785,17 @@ function KasirAWStore() {
       onClose: () => setServisNotaTarget(null), onPrint: printServisNota,
     }) : null,
 
-    (showQuickDompetTx && isOwnerUnlocked) ? h(QuickDompetTxWrapper, {
+    showQuickDompetTx ? h(QuickDompetTxWrapper, {
+      karyawanOnly: !isOwnerUnlocked,
+      shiftKasir: (shiftActive && shiftActive.kasir) ? shiftActive.kasir : "",
       onClose: () => setShowQuickDompetTx(false),
       onAddKas: addKasEntry,
       onDeleteKasById: deleteKasEntryById,
-      onSaved: (data) => notifyCatatan(data && data.kind === "masuk" ? "Pemasukan dompet tersimpan!" : data && data.kind === "transfer" ? "Pindah dompet tersimpan!" : "Pengeluaran dompet tersimpan!"),
+      onSaved: (data) => notifyCatatan(
+        !isOwnerUnlocked
+          ? (data && data.kind === "masuk" ? "Pemasukan Kas Toko tersimpan!" : "Pengeluaran Kas Toko tersimpan!")
+          : (data && data.kind === "masuk" ? "Pemasukan dompet tersimpan!" : data && data.kind === "transfer" ? "Pindah dompet tersimpan!" : "Pengeluaran dompet tersimpan!")
+      ),
     }) : null,
 
     showQuickCatatan ? h(QuickCatatanModal, {
