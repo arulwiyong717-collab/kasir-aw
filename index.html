@@ -1631,6 +1631,23 @@ function DkTxModal({ wallets, initialTx, presetKind, presetWalletId, presetPocke
   );
 }
 
+function QuickDompetTxWrapper({ onClose, onAddKas, onDeleteKasById, onSaved }) {
+  const { wallets, loadingWallets } = useDompetKeuangan(todayStr().slice(0, 7), false);
+  if (loadingWallets && (!wallets || wallets.length === 0)) {
+    return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", zIndex: 110, display: "flex", alignItems: "center", justifyContent: "center" } },
+      h("div", { style: { background: ML.card, color: ML.text, padding: "16px 24px", borderRadius: 14, border: `1px solid ${ML.line}`, fontSize: 14, fontWeight: 600 } }, "Memuat dompet..."));
+  }
+  return h(DkTxModal, {
+    wallets,
+    presetKind: "keluar",
+    onClose,
+    onSave: async (data) => {
+      await dkSaveTx({ ...data, fromQuick: true }, null, wallets, onAddKas, onDeleteKasById);
+      if (onSaved) onSaved(data);
+    },
+  });
+}
+
 function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm, isOwnerUnlocked, onSwitchTab }) {
   const [subView, setSubView] = useState("ringkasan"); // "ringkasan" | "dompet" | "transaksi" | "laporan"
   const [ym, setYm] = useState(todayStr().slice(0, 7));
@@ -8172,6 +8189,7 @@ function KasirAWStore() {
   const [category, setCategory] = useState("Semua");
   const [showCheckout, setShowCheckout] = useState(false);
   const [showJasa, setShowJasa] = useState(false);
+  const [showQuickDompetTx, setShowQuickDompetTx] = useState(false);
   const [showQuickCatatan, setShowQuickCatatan] = useState(false);
   const [catatanToast, setCatatanToast] = useState("");
   const { notes: catatanList, loading: loadingCatatan, saveNote: saveCatatan, toggleDone: toggleCatatanDone, deleteNote: deleteCatatan } = useCatatanSistem();
@@ -9870,6 +9888,7 @@ function KasirAWStore() {
     const handler = (e) => {
       if (e.key === "F10") { e.preventDefault(); setShowQuickCatatan((v) => !v); return; }
       if (e.altKey && (e.key === "c" || e.key === "C")) { e.preventDefault(); setShowQuickCatatan((v) => !v); return; }
+      if (e.key === "F4" && isOwnerUnlocked && !showCheckout && !showJasa) { e.preventDefault(); setShowQuickDompetTx((v) => !v); return; }
       if (e.key === "F7" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (!showCheckout) setShowJasa(true); }
       else if (e.key === "F8") { e.preventDefault(); if (cart.length > 0 && !showCheckout && !showJasa) setShowCheckout(true); }
       else if (e.key === "F9" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (cart.length > 0 && !showCheckout) setShowParkName(true); }
@@ -9878,7 +9897,7 @@ function KasirAWStore() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [cart, showCheckout, showJasa, kasirTampilan, tab, kasirView, parkedList]);
+  }, [cart, showCheckout, showJasa, kasirTampilan, tab, kasirView, parkedList, isOwnerUnlocked]);
 
   // Header tampilan SID (Nama Pelanggan & Pembayaran) dikosongkan lagi begitu keranjang habis (transaksi selesai/dikosongkan).
   const prevCartLenRef = useRef(0);
@@ -11197,7 +11216,7 @@ function KasirAWStore() {
               style: { display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 10px", height: 24, background: "#EAF2FA", border: "1px solid #5B89BA", borderRadius: 3, fontSize: 12.5, fontWeight: 700, fontFamily: F, color: "#0F3157", cursor: "pointer" },
             }, "\u2699 Tampilan") : null,
           ),
-          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F6 : HOLD(${parkedList.length}) || F7 : PULSA/TARIK || F8 : SIMPAN || F9 : TAHAN || F10 : CATATAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL`) : h("div", { style: { height: 6 } }),
+          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `${isOwnerUnlocked ? "F4 : MASUK/KELUAR || " : ""}F6 : HOLD(${parkedList.length}) || F7 : PULSA/TARIK || F8 : SIMPAN || F9 : TAHAN || F10 : CATATAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL`) : h("div", { style: { height: 6 } }),
           h("div", { style: { display: "flex", gap: 3, flexWrap: "wrap", alignItems: "center", background: "#17238A", padding: 3 } },
             h("button", { onClick: () => setShowCheckout(true), disabled: !adaBarang, style: { ...cbSimpan, ...(!adaBarang ? cbSimpanOff : {}) } }, "SIMPAN (F8)"),
             h("button", { onClick: () => setShowParkName(true), disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "TAHAN (F9)"),
@@ -11205,6 +11224,12 @@ function KasirAWStore() {
             h("button", { onClick: clearCart, disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "KOSONGKAN"),
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: cb }, "KAMERA"),
             h("button", { onClick: openNewProduct, style: cb }, "+ BARANG"),
+            isOwnerUnlocked ? h("button", {
+              type: "button",
+              onClick: () => setShowQuickDompetTx(true),
+              title: "Catat Pemasukan / Pengeluaran / Pindah Dompet langsung tanpa pindah tab (F4)",
+              style: { ...cb, background: "linear-gradient(#34C759,#1E9E3E)", border: "1px solid #0E5A27", color: "#fff" },
+            }, "MASUK / KELUAR (F4)") : null,
             h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang Antar Dompet", style: cb }, "PULSA / TARIK TUNAI (F7)"),
             h("button", { onClick: openTodayHistory, style: cb }, "RIWAYAT"),
             lastTx ? h("button", { onClick: () => setReceiptTx(lastTx), style: cb }, "CETAK ULANG") : null,
@@ -11387,9 +11412,15 @@ function KasirAWStore() {
     bosModalEl,
     h("main", { style: sidAktif ? { padding: 0 } : { maxWidth: 1360, margin: "0 auto", padding: isFs ? "8px 6px 110px" : "16px 12px 110px" } },
       tab === "kasir" ? h(React.Fragment, null,
-        sidAktif ? null : h("div", { style: { display: "flex", gap: 6, marginBottom: 12 } },
+        sidAktif ? null : h("div", { style: { display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap", alignItems: "center" } },
           h("button", { onClick: () => setKasirView("jual"), style: { padding: "7px 16px", borderRadius: 999, border: `1px solid ${kasirView === "jual" ? COLORS.teal : COLORS.border}`, background: kasirView === "jual" ? COLORS.teal : "#fff", color: kasirView === "jual" ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 } }, h(Icon, { name: "shoppingcart", size: 14 }), " Kasir"),
           h("button", { onClick: () => setKasirView("servis"), style: { padding: "7px 16px", borderRadius: 999, border: `1px solid ${kasirView === "servis" ? COLORS.teal : COLORS.border}`, background: kasirView === "servis" ? COLORS.teal : "#fff", color: kasirView === "servis" ? "#fff" : COLORS.ink, fontWeight: 600, fontSize: 13, display: "flex", alignItems: "center", gap: 6 } }, h(Icon, { name: "wrench", size: 14 }), " Servis / Jasa"),
+          isOwnerUnlocked ? h("button", {
+            type: "button",
+            onClick: () => setShowQuickDompetTx(true),
+            title: "Catat Pemasukan / Pengeluaran / Pindah Dompet tanpa pindah menu (F4)",
+            style: { marginLeft: "auto", padding: "7px 14px", borderRadius: 999, border: "none", background: "#2DB84C", color: "#fff", fontWeight: 700, fontSize: 13, display: "flex", alignItems: "center", gap: 6, cursor: "pointer", boxShadow: "0 2px 6px rgba(45,184,76,0.28)", whiteSpace: "nowrap" },
+          }, h(Icon, { name: "arrowleftright", size: 14, color: "#fff" }), " Masuk / Keluar") : null,
         ),
         kasirView === "servis" ? h(ServisTab, {
           list: servisList, loading: loadingServis,
@@ -11587,6 +11618,13 @@ function KasirAWStore() {
     servisNotaTarget ? h(ServisNotaModal, {
       entry: servisNotaTarget.entry, kind: servisNotaTarget.kind, namaToko,
       onClose: () => setServisNotaTarget(null), onPrint: printServisNota,
+    }) : null,
+
+    (showQuickDompetTx && isOwnerUnlocked) ? h(QuickDompetTxWrapper, {
+      onClose: () => setShowQuickDompetTx(false),
+      onAddKas: addKasEntry,
+      onDeleteKasById: deleteKasEntryById,
+      onSaved: (data) => notifyCatatan(data && data.kind === "masuk" ? "Pemasukan dompet tersimpan!" : data && data.kind === "transfer" ? "Pindah dompet tersimpan!" : "Pengeluaran dompet tersimpan!"),
     }) : null,
 
     showQuickCatatan ? h(QuickCatatanModal, {
