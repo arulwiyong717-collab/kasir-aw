@@ -723,6 +723,20 @@ function dkFormatCompact(n) {
   if (abs >= 1000) return sign + Math.round(abs / 1000) + " rb";
   return sign + String(abs);
 }
+function dkMapToKasKategori(kind, category) {
+  const c = String(category || "").toLowerCase();
+  if (kind === "masuk") {
+    if (c.includes("modal") || c.includes("setor")) return "Modal / Setoran";
+    if (c.includes("titip") || c.includes("amanah")) return "Titipan / Dana Sementara";
+    if (c.includes("pinjam")) return "Pinjaman";
+    return "Lain-lain";
+  }
+  if (c.includes("stok") || c.includes("kulak")) return "Belanja Produk (Stok)";
+  if (c.includes("konsinyasi")) return "Bayar Konsinyasi (Titipan)";
+  if (c.includes("pribadi") || c.includes("prive")) return typeof KATEGORI_PRIVE_OWNER !== "undefined" ? KATEGORI_PRIVE_OWNER : "Prive / Tarik Pribadi Owner";
+  if (c.includes("operasional") || c.includes("listrik") || c.includes("wifi") || c.includes("galon") || c.includes("ongkir") || c.includes("bensin") || c.includes("makan") || c.includes("konsumsi") || c.includes("tagihan")) return "Operasional (Listrik, dll)";
+  return "Lain-lain";
+}
 
 function useDompetKeuangan(activeYm) {
   const dompet = useDompet();
@@ -904,10 +918,12 @@ async function dkSaveTx(newTxInput, editingTx, wallets, onAddKas, onDeleteKasByI
   delete tx.syncToKas;
   if (newTxInput.syncToKas && (tx.kind === "masuk" || tx.kind === "keluar") && tx.walletId === DK_DEFAULT_WALLET_ID && onAddKas) {
     const totalAmt = dkTxAmountTotal(tx);
+    const kasKat = dkMapToKasKategori(tx.kind, tx.category);
+    const kasLabel = tx.category ? `[${tx.category}] ` : "";
     const kasRes = await onAddKas({
       type: tx.kind,
-      kategori: tx.category || (tx.kind === "masuk" ? "Pemasukan Lainnya" : "Pengeluaran Lainnya"),
-      keterangan: tx.note ? `${tx.note} [Dompet Saya]` : "Dicatat dari Dompet Saya",
+      kategori: kasKat,
+      keterangan: `${kasLabel}${tx.note || (newTxInput.fromQuick ? "Catat cepat Kasir" : "Dompet Saya")}`.trim(),
       jumlah: totalAmt,
       sumber: tx.pocket === "digital" ? "saldo" : "laci",
       skipDompet: true,
@@ -1327,11 +1343,11 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
   const [pocketFilter, setPocketFilter] = useState("all"); // "all" | "cash" | "digital"
   const [searchText, setSearchText] = useState("");
   const [menuWalletId, setMenuWalletId] = useState(null);
-  const [txModal, setTxModal] = useState(null); // null | { initialTx?, presetKind?, presetWalletId?, presetPocket?, presetToWalletId?, presetToPocket? }
-  const [walletModal, setWalletModal] = useState(null); // null | { wallet: null | obj }
+  const [txModal, setTxModal] = useState(null);
+  const [walletModal, setWalletModal] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
 
-  const { wallets, totals, curYm, prevYm, curTx, prevTx, loadingWallets, loadingTx, dompet } = useDompetKeuangan(ym);
+  const { wallets, totals, curYm, prevYm, curTx, prevTx, loadingWallets, loadingTx } = useDompetKeuangan(ym);
 
   const toggleHide = () => setHideBalance((v) => {
     const next = !v;
@@ -1345,7 +1361,6 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
   const excludedWallets = useMemo(() => wallets.filter((w) => !w.includeInTotal), [wallets]);
 
   const curStats = useMemo(() => dkMonthlyStats(curTx, walletFilter, includeSet), [curTx, walletFilter, includeSet]);
-  const prevStats = useMemo(() => dkMonthlyStats(prevTx, walletFilter, includeSet), [prevTx, walletFilter, includeSet]);
   const curRingkasanStats = useMemo(() => dkMonthlyStats(curTx, "__included__", includeSet), [curTx, includeSet]);
   const prevRingkasanStats = useMemo(() => dkMonthlyStats(prevTx, "__included__", includeSet), [prevTx, includeSet]);
 
@@ -1390,56 +1405,63 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
   const splitBar = (cash, digital) => {
     const c = Math.max(0, cash || 0), d = Math.max(0, digital || 0), sum = c + d;
     const pctCash = sum > 0 ? Math.round((c / sum) * 100) : 50;
-    return h("div", { style: { height: 6, borderRadius: 999, background: "#E2E8F0", overflow: "hidden", display: "flex", marginTop: 6 } },
-      h("div", { style: { width: `${pctCash}%`, background: "#10B981" } }),
+    return h("div", { style: { height: 5, borderRadius: 999, background: "#E5E7EB", overflow: "hidden", display: "flex", marginTop: 8 } },
+      h("div", { style: { width: `${pctCash}%`, background: "#16A34A" } }),
       h("div", { style: { width: `${100 - pctCash}%`, background: "#3B82F6" } }),
     );
   };
 
-  const renderWalletRow = (w, idx, groupList) => {
+  const renderWalletRow = (w, idx, groupList, compact = false) => {
     const isMenuOpen = menuWalletId === w.id;
     return h("div", {
       key: w.id,
       style: {
-        position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
-        borderBottom: idx < groupList.length - 1 ? `1px solid ${COLORS.border}` : "none",
+        position: "relative", display: "flex", alignItems: "center", gap: 12,
+        padding: compact ? "11px 16px" : "12px 14px",
+        borderBottom: idx < groupList.length - 1 ? "1px solid #EFECE3" : "none",
         background: "#fff",
       },
     },
-      h(DkIconBadge, { icon: w.icon, color: w.color, size: 42 }),
-      h("div", {
-        onClick: () => { setWalletFilter(w.id); setSubView("transaksi"); },
-        style: { flex: 1, minWidth: 0, cursor: "pointer" },
-      },
-        h("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } },
-          h("span", { style: { fontWeight: 700, fontSize: 14.5, color: COLORS.ink } }, w.name),
-          w.linkedToStore ? h("span", { style: { fontSize: 10.5, fontWeight: 700, background: "#E6F4F1", color: COLORS.teal, padding: "2px 7px", borderRadius: 999 } }, "Sinkron Kasir") : null,
-        ),
-        h("div", { style: { fontSize: 16, fontWeight: 800, color: w.total < 0 ? COLORS.danger : COLORS.ink, marginTop: 2 } }, maskVal(w.total)),
-        h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", fontSize: 12, color: COLORS.sub, marginTop: 3 } },
-          h("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 } },
-            h("span", { style: { width: 7, height: 7, borderRadius: "50%", background: "#10B981", display: "inline-block" } }),
-            "Tunai: ", h("b", { style: { color: w.cash < 0 ? COLORS.danger : COLORS.ink } }, maskVal(w.cash)),
-          ),
-          h("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 } },
-            h("span", { style: { width: 7, height: 7, borderRadius: "50%", background: "#3B82F6", display: "inline-block" } }),
-            "Saldo: ", h("b", { style: { color: w.digital < 0 ? COLORS.danger : COLORS.ink } }, maskVal(w.digital)),
-          ),
-        ),
-        w.note ? h("div", { style: { fontSize: 11, color: COLORS.sub, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.note) : null,
-      ),
+      h(DkIconBadge, { icon: w.icon, color: w.color, size: compact ? 38 : 40 }),
       h("button", {
+        type: "button",
+        onClick: () => { setWalletFilter(w.id); setSubView("transaksi"); },
+        style: { flex: 1, minWidth: 0, textAlign: "left", padding: 0, border: "none", background: "transparent", cursor: "pointer" },
+      },
+        compact ? h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } },
+          h("div", { style: { minWidth: 0 } },
+            h("div", { style: { fontWeight: 700, fontSize: 14.5, color: COLORS.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.name),
+            h("div", { style: { fontSize: 11.5, color: COLORS.sub, marginTop: 2 } }, `Tunai ${maskVal(w.cash)} · Saldo ${maskVal(w.digital)}`),
+          ),
+          h("div", { style: { fontSize: 14.5, fontWeight: 800, color: w.total < 0 ? COLORS.danger : COLORS.ink, whiteSpace: "nowrap" } }, maskVal(w.total)),
+        ) : h(React.Fragment, null,
+          h("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } },
+            h("span", { style: { fontWeight: 700, fontSize: 14.5, color: COLORS.ink } }, w.name),
+            w.linkedToStore ? h("span", { style: { fontSize: 10, fontWeight: 700, background: "#E6F4F1", color: COLORS.teal, padding: "2px 7px", borderRadius: 999 } }, "Kasir") : null,
+          ),
+          h("div", { style: { fontSize: 15, fontWeight: 800, color: w.total < 0 ? COLORS.danger : COLORS.ink, marginTop: 1 } }, maskVal(w.total)),
+          h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11.5, color: COLORS.sub, marginTop: 2 } },
+            h("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 } },
+              h("span", { style: { width: 6, height: 6, borderRadius: "50%", background: "#16A34A", display: "inline-block" } }),
+              `Tunai ${maskVal(w.cash)}`),
+            h("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 } },
+              h("span", { style: { width: 6, height: 6, borderRadius: "50%", background: "#3B82F6", display: "inline-block" } }),
+              `Saldo ${maskVal(w.digital)}`),
+          ),
+        ),
+      ),
+      !compact ? h("button", {
         type: "button",
         "aria-label": `Aksi dompet ${w.name}`,
         onClick: (e) => { e.stopPropagation(); setMenuWalletId(isMenuOpen ? null : w.id); },
-        style: { width: 34, height: 34, borderRadius: "50%", border: `1px solid ${COLORS.border}`, background: "#FAFBF8", display: "flex", alignItems: "center", justifyContent: "center", color: COLORS.ink, flexShrink: 0 },
-      }, h(Icon, { name: "morehorizontal", size: 17 })),
-      isMenuOpen ? h(React.Fragment, null,
+        style: { width: 32, height: 32, borderRadius: "50%", border: `1px solid ${COLORS.border}`, background: "#FAFBF8", display: "flex", alignItems: "center", justifyContent: "center", color: COLORS.ink, flexShrink: 0 },
+      }, h(Icon, { name: "morehorizontal", size: 16 })) : null,
+      (!compact && isMenuOpen) ? h(React.Fragment, null,
         h("div", { onClick: () => setMenuWalletId(null), style: { position: "fixed", inset: 0, zIndex: 40 } }),
-        h("div", { style: { position: "absolute", right: 14, top: 48, background: "#fff", borderRadius: 12, boxShadow: "0 10px 28px rgba(0,0,0,0.22)", border: `1px solid ${COLORS.border}`, zIndex: 45, width: 225, overflow: "hidden" } },
+        h("div", { style: { position: "absolute", right: 14, top: 46, background: "#fff", borderRadius: 12, boxShadow: "0 10px 28px rgba(0,0,0,0.22)", border: `1px solid ${COLORS.border}`, zIndex: 45, width: 225, overflow: "hidden" } },
           [
-            { label: "Lihat Transaksi Dompet Ini", fn: () => { setMenuWalletId(null); setWalletFilter(w.id); setSubView("transaksi"); } },
-            { label: "+ Catat Pemasukan / Pengeluaran", fn: () => openTxForWallet(w, { presetKind: "keluar" }) },
+            { label: "Lihat Transaksi", fn: () => { setMenuWalletId(null); setWalletFilter(w.id); setSubView("transaksi"); } },
+            { label: "+ Catat Masuk / Keluar", fn: () => openTxForWallet(w, { presetKind: "keluar" }) },
             { label: "⇄ Tukar Tunai ↔ Saldo / Pindah", fn: () => openTxForWallet(w, { presetKind: "transfer", presetToWalletId: w.id, presetPocket: "cash", presetToPocket: "digital" }) },
             { label: "Sesuaikan Saldo Asli", fn: () => { setMenuWalletId(null); setAdjustTarget(w); } },
             { label: "Ubah Nama / Ikon", fn: () => { setMenuWalletId(null); setWalletModal({ wallet: w }); } },
@@ -1456,43 +1478,44 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
     );
   };
 
-  // Grafik perbandingan Bulan Lalu vs Bulan Ini (mirip Screenshot 2 Money Lover)
+  // Grafik perbandingan Bulan Lalu vs Bulan Ini (ala Money Lover Screenshot)
   const renderMonthlyCompare = (statsNow, statsPrev) => {
     const maxVal = Math.max(1, statsNow.keluar, statsPrev.keluar, statsNow.masuk, statsPrev.masuk);
-    const barH = (v) => Math.max(v > 0 ? 10 : 3, Math.round((v / maxVal) * 110));
+    const barH = (v) => Math.max(v > 0 ? 10 : 3, Math.round((v / maxVal) * 108));
     const diffPct = statsPrev.keluar > 0 ? Math.round(((statsNow.keluar - statsPrev.keluar) / statsPrev.keluar) * 100) : 0;
     return h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 16, marginBottom: 14 } },
-      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 } },
-        h("div", { style: { fontWeight: 800, fontSize: 15 } }, `Laporan ${dkFormatMonthLabel(curYm)}`),
-        h("button", { type: "button", onClick: () => setSubView("transaksi"), style: { background: "none", border: "none", color: COLORS.teal, fontWeight: 700, fontSize: 12.5 } }, "Lihat transaksi →"),
+      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
+        h("div", { style: { fontWeight: 700, fontSize: 14.5, color: COLORS.ink } }, `Laporan ${dkFormatMonthLabel(curYm)}`),
+        h("button", { type: "button", onClick: () => setSubView("transaksi"), style: { background: "none", border: "none", color: "#16A34A", fontWeight: 700, fontSize: 12.5 } }, "Lihat laporan"),
       ),
-      h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 } },
-        h("div", { style: { background: "#ECFDF5", borderRadius: 12, padding: 10 } },
-          h("div", { style: { fontSize: 11.5, color: "#065F46", fontWeight: 600 } }, "Pemasukan Bulan Ini"),
-          h("div", { style: { fontSize: 16, fontWeight: 800, color: "#047857", marginTop: 2 } }, maskVal(statsNow.masuk)),
+      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, marginBottom: 10 } },
+        h("div", null,
+          h("div", { style: { fontSize: 22, fontWeight: 800, color: COLORS.ink } }, maskVal(statsNow.keluar)),
+          h("div", { style: { fontSize: 12, color: COLORS.sub, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } },
+            "Total pengeluaran bulan ini",
+            statsPrev.keluar > 0 ? h("span", { style: { fontWeight: 700, color: diffPct <= 0 ? "#16A34A" : COLORS.danger } }, `${diffPct <= 0 ? "↓" : "↑"} ${Math.abs(diffPct)}%`) : null,
+          ),
         ),
-        h("div", { style: { background: "#FEF2F2", borderRadius: 12, padding: 10 } },
-          h("div", { style: { fontSize: 11.5, color: "#991B1B", fontWeight: 600 } }, "Pengeluaran Bulan Ini"),
-          h("div", { style: { fontSize: 16, fontWeight: 800, color: "#DC2626", marginTop: 2 } }, maskVal(statsNow.keluar)),
+        h("div", { style: { textAlign: "right" } },
+          h("div", { style: { fontSize: 11, color: COLORS.sub } }, "Pemasukan"),
+          h("div", { style: { fontSize: 14.5, fontWeight: 800, color: "#0284C7" } }, maskVal(statsNow.masuk)),
         ),
       ),
-      statsPrev.keluar > 0 ? h("div", { style: { fontSize: 12, color: COLORS.sub, marginBottom: 10 } },
-        diffPct <= 0 ? `Pengeluaran turun ${Math.abs(diffPct)}% dibanding bulan lalu.` : `Pengeluaran naik ${diffPct}% dibanding bulan lalu.`) : null,
-      h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "end", height: 150, padding: "10px 14px 4px", background: "#FAFBF8", borderRadius: 12, borderBottom: `1px solid ${COLORS.border}` } },
+      h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "end", height: 142, padding: "10px 14px 4px", borderBottom: `1px solid ${COLORS.border}` } },
         [
           { label: "Bulan lalu", masuk: statsPrev.masuk, keluar: statsPrev.keluar },
           { label: "Bulan ini", masuk: statsNow.masuk, keluar: statsNow.keluar },
         ].map((col) => h("div", { key: col.label, style: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", height: "100%" } },
-          h("div", { style: { display: "flex", alignItems: "flex-end", gap: 8, height: 116 } },
-            h("div", { title: `Pemasukan ${rupiah(col.masuk)}`, style: { width: 26, height: barH(col.masuk), borderRadius: "6px 6px 0 0", background: "#10B981" } }),
-            h("div", { title: `Pengeluaran ${rupiah(col.keluar)}`, style: { width: 26, height: barH(col.keluar), borderRadius: "6px 6px 0 0", background: "#F87171" } }),
+          h("div", { style: { display: "flex", alignItems: "flex-end", gap: 8, height: 112 } },
+            h("div", { title: `Pemasukan ${rupiah(col.masuk)}`, style: { width: 28, height: barH(col.masuk), borderRadius: "6px 6px 0 0", background: "#10B981" } }),
+            h("div", { title: `Pengeluaran ${rupiah(col.keluar)}`, style: { width: 28, height: barH(col.keluar), borderRadius: "6px 6px 0 0", background: "#FCA5A5" } }),
           ),
-          h("div", { style: { fontSize: 11.5, fontWeight: 700, color: COLORS.sub, marginTop: 6 } }, col.label),
+          h("div", { style: { fontSize: 11.5, fontWeight: 600, color: COLORS.sub, marginTop: 6 } }, col.label),
         )),
       ),
       h("div", { style: { display: "flex", justifyContent: "center", gap: 16, fontSize: 11.5, color: COLORS.sub, marginTop: 8 } },
-        h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5 } }, h("span", { style: { width: 10, height: 10, borderRadius: 3, background: "#10B981", display: "inline-block" } }), "Pemasukan"),
-        h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5 } }, h("span", { style: { width: 10, height: 10, borderRadius: 3, background: "#F87171", display: "inline-block" } }), "Pengeluaran"),
+        h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5 } }, h("span", { style: { width: 9, height: 9, borderRadius: 2, background: "#10B981", display: "inline-block" } }), "Pemasukan"),
+        h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5 } }, h("span", { style: { width: 9, height: 9, borderRadius: 2, background: "#FCA5A5", display: "inline-block" } }), "Pengeluaran"),
       ),
     );
   };
@@ -1509,23 +1532,23 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
         : dkCatMeta(tx.kind, tx.category);
     const pocketLabel = tx.pocket === "campur"
       ? `Tunai ${maskVal(tx.cashAmount)} + Saldo ${maskVal(tx.digitalAmount)}`
-      : (tx.pocket === "digital" ? "Saldo Digital" : "Tunai");
+      : (tx.pocket === "digital" ? "Saldo" : "Tunai");
     const subLine = isTransfer
       ? `${srcW ? srcW.name : "?"} (${tx.pocket === "digital" ? "Saldo" : "Tunai"}) \u2192 ${dstW ? dstW.name : "?"} (${tx.toPocket === "digital" ? "Saldo" : "Tunai"})${tx.adminFee ? ` · Admin ${maskVal(tx.adminFee)}` : ""}`
       : `${srcW ? srcW.name : "Dompet"} · ${pocketLabel}`;
 
     const amt = dkTxAmountTotal(tx);
-    let amtColor = tx.kind === "masuk" ? "#047857" : tx.kind === "keluar" ? COLORS.danger : "#1D4ED8";
+    let amtColor = tx.kind === "masuk" ? "#0284C7" : tx.kind === "keluar" ? COLORS.danger : "#1D4ED8";
     let amtText = (tx.kind === "masuk" ? "+" : tx.kind === "keluar" ? "-" : "") + maskVal(amt);
     if (isAdjust) {
       const netAdj = (tx.cashDelta || 0) + (tx.digitalDelta || 0);
-      amtColor = netAdj >= 0 ? "#047857" : COLORS.danger;
+      amtColor = netAdj >= 0 ? "#16A34A" : COLORS.danger;
       amtText = (netAdj >= 0 ? "+" : "") + maskVal(netAdj);
     }
 
     return h("div", {
       key: tx.id,
-      style: { display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderBottom: `1px solid ${COLORS.border}`, background: "#fff" },
+      style: { display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderBottom: "1px solid #F1EFE8", background: "#fff" },
     },
       h("button", {
         type: "button",
@@ -1534,160 +1557,145 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
       },
         h(DkIconBadge, { icon: meta.icon, color: meta.color, size: 38 }),
         h("div", { style: { flex: 1, minWidth: 0 } },
-          h("div", { style: { fontWeight: 700, fontSize: 13.5, color: COLORS.ink } }, tx.category || (isTransfer ? "Pindah Uang" : "Transaksi")),
-          tx.note ? h("div", { style: { fontSize: 12, color: COLORS.ink, opacity: 0.85, marginTop: 1 } }, tx.note) : null,
-          h("div", { style: { fontSize: 11.5, color: COLORS.sub, marginTop: 2 } }, subLine),
+          h("div", { style: { fontWeight: 700, fontSize: 13.5, color: COLORS.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, tx.category || (isTransfer ? "Pindah Uang" : "Transaksi")),
+          tx.note ? h("div", { style: { fontSize: 12, color: COLORS.sub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, tx.note) : null,
+          h("div", { style: { fontSize: 11, color: COLORS.sub, opacity: 0.85, marginTop: 1 } }, subLine),
         ),
         h("div", { style: { textAlign: "right", flexShrink: 0 } },
-          h("div", { style: { fontWeight: 800, fontSize: 14, color: amtColor } }, amtText),
+          h("div", { style: { fontWeight: 800, fontSize: 13.5, color: amtColor, whiteSpace: "nowrap" } }, amtText),
         ),
       ),
       isAdjust ? h("button", {
         type: "button",
         onClick: () => handleDeleteTx(tx),
-        style: { fontSize: 11, color: COLORS.danger, fontWeight: 700, border: `1px solid #FECACA`, background: "#FEF2F2", borderRadius: 6, padding: "4px 8px", flexShrink: 0 },
+        style: { fontSize: 11, color: COLORS.danger, fontWeight: 700, border: "1px solid #FECACA", background: "#FEF2F2", borderRadius: 6, padding: "4px 8px", flexShrink: 0 },
       }, "Hapus") : null,
     );
   };
 
-  return h("div", { style: { maxWidth: 820, margin: "0 auto", paddingBottom: 80 } },
-    // Top sub-navigation bar (Ringkasan | Dompet Saya | Transaksi) + Quick Actions
-    h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 14 } },
-      h("div", { style: { display: "flex", gap: 6, background: "#E8ECE5", padding: 4, borderRadius: 12 } },
-        [["ringkasan", "Ringkasan"], ["dompet", "Dompet Saya"], ["transaksi", "Transaksi"]].map(([k, l]) => h("button", {
-          key: k, type: "button", onClick: () => setSubView(k),
-          style: {
-            padding: "8px 14px", borderRadius: 9, border: "none", fontSize: 13, fontWeight: 700,
-            background: subView === k ? "#fff" : "transparent",
-            color: subView === k ? COLORS.tealDark : COLORS.sub,
-            boxShadow: subView === k ? "0 1px 4px rgba(0,0,0,0.1)" : "none",
-          },
-        }, l)),
-      ),
-      h("div", { style: { display: "flex", gap: 8, alignItems: "center" } },
-        h("button", {
-          type: "button", onClick: toggleHide,
-          "aria-label": hideBalance ? "Tampilkan saldo" : "Sembunyikan saldo",
-          title: hideBalance ? "Tampilkan nominal" : "Sembunyikan nominal",
-          style: { width: 38, height: 38, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", color: COLORS.ink },
-        }, h(Icon, { name: hideBalance ? "eyeoff" : "eye", size: 17 })),
-        h("button", {
-          type: "button", onClick: () => setTxModal({ presetKind: "keluar", presetWalletId: walletFilter.startsWith("__") ? DK_DEFAULT_WALLET_ID : walletFilter }),
-          style: { padding: "0 14px", height: 38, borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", fontWeight: 800, fontSize: 13, display: "flex", alignItems: "center", gap: 6 },
-        }, h(Icon, { name: "plus", size: 15 }), " Catat"),
-      ),
-    ),
+  const navBtn = (id, label, iconName, onClick) => {
+    const active = subView === id;
+    return h("button", {
+      type: "button",
+      onClick: onClick || (() => setSubView(id)),
+      style: {
+        flex: 1, background: "none", border: "none", padding: "6px 2px",
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3,
+        color: active ? "#16A34A" : "#64748B", fontSize: 11, fontWeight: active ? 800 : 600,
+      },
+    }, h(Icon, { name: iconName, size: 20, color: active ? "#16A34A" : "#64748B" }), label);
+  };
 
-    // Hero Card Total Uang (tampil di Ringkasan & Dompet Saya)
-    subView !== "transaksi" ? h("div", { style: { background: "linear-gradient(135deg, #0B443F 0%, #14635C 100%)", color: "#fff", borderRadius: 18, padding: 18, marginBottom: 14, boxShadow: "0 6px 18px rgba(11,68,63,0.18)" } },
-      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 } },
-        h("div", null,
-          h("div", { style: { fontSize: 12.5, opacity: 0.85, fontWeight: 600 } }, `Total Uang (${totals.includedCount} dompet dipilih)`),
-          h("div", { style: { fontSize: 30, fontWeight: 800, letterSpacing: -0.5, marginTop: 2 } }, maskVal(totals.total)),
-        ),
-        h("button", {
-          type: "button", onClick: () => setTxModal({ presetKind: "transfer", presetWalletId: DK_DEFAULT_WALLET_ID, presetToWalletId: DK_DEFAULT_WALLET_ID, presetPocket: "cash", presetToPocket: "digital" }),
-          style: { background: "rgba(255,255,255,0.16)", color: "#fff", border: "1px solid rgba(255,255,255,0.22)", borderRadius: 10, padding: "7px 11px", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" },
-        }, h(Icon, { name: "arrowleftright", size: 13 }), " Pindah / Tukar"),
-      ),
-      h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 14 } },
-        h("div", { style: { background: "rgba(255,255,255,0.12)", borderRadius: 12, padding: "10px 12px" } },
-          h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, opacity: 0.9 } },
-            h("span", { style: { width: 8, height: 8, borderRadius: "50%", background: "#34D399" } }), "Total Uang Tunai (Cash)"),
-          h("div", { style: { fontSize: 17, fontWeight: 800, marginTop: 3 } }, maskVal(totals.cash)),
-        ),
-        h("div", { style: { background: "rgba(255,255,255,0.12)", borderRadius: 12, padding: "10px 12px" } },
-          h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, opacity: 0.9 } },
-            h("span", { style: { width: 8, height: 8, borderRadius: "50%", background: "#60A5FA" } }), "Total Saldo Digital"),
-          h("div", { style: { fontSize: 17, fontWeight: 800, marginTop: 3 } }, maskVal(totals.digital)),
-        ),
-      ),
-      splitBar(totals.cash, totals.digital),
-      totals.excludedCount > 0 ? h("div", { style: { fontSize: 11.5, opacity: 0.88, marginTop: 10 } },
-        `+${totals.excludedCount} dompet dikecualikan (${maskVal(totals.excludedTotal)}) · Total semua: ${maskVal(totals.grandTotal)}`) : null,
-      (dompet && (dompet.modal > 0 || dompet.cadangan > 0)) ? h("div", { style: { fontSize: 11, opacity: 0.78, marginTop: 4 } },
-        `Info kasir: ada juga Kotak Modal ${maskVal(dompet.modal)} & Cadangan ${maskVal(dompet.cadangan)} di Uang Kas toko.`) : null,
-    ) : null,
+  return h("div", { style: { maxWidth: 680, margin: "0 auto", paddingBottom: 92 } },
 
-    // ================= SUB-VIEW 1: RINGKASAN =================
+    // ================= SUB-VIEW 1: RINGKASAN (ala Money Lover) =================
     subView === "ringkasan" ? h(React.Fragment, null,
-      // Kartu preview Dompet Saya (mirip Screenshot 2)
+      // Header Saldo Bersih & Simpel + Tombol Mata
+      h("div", { style: { padding: "4px 2px 14px" } },
+        h("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
+          h("div", { style: { fontSize: 30, fontWeight: 800, letterSpacing: -0.6, color: COLORS.ink } }, maskVal(totals.total)),
+          h("button", {
+            type: "button", onClick: toggleHide,
+            "aria-label": hideBalance ? "Tampilkan saldo" : "Sembunyikan saldo",
+            style: { width: 34, height: 34, borderRadius: "50%", border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", color: COLORS.sub },
+          }, h(Icon, { name: hideBalance ? "eyeoff" : "eye", size: 20 })),
+        ),
+        h("div", { style: { fontSize: 12.5, color: COLORS.sub, marginTop: 1 } }, `Jumlah saldo · ${totals.includedCount} dompet dipilih`),
+        h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12.5, fontWeight: 600 } },
+          h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5, color: COLORS.ink } },
+            h("span", { style: { width: 8, height: 8, borderRadius: "50%", background: "#16A34A" } }), `Tunai ${maskVal(totals.cash)}`),
+          h("span", { style: { display: "inline-flex", alignItems: "center", gap: 5, color: COLORS.ink } },
+            h("span", { style: { width: 8, height: 8, borderRadius: "50%", background: "#3B82F6" } }), `Saldo ${maskVal(totals.digital)}`),
+        ),
+        splitBar(totals.cash, totals.digital),
+      ),
+
+      // Kartu Dompet Saya (ringkas, bersih)
       h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden", marginBottom: 14 } },
-        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderBottom: `1px solid ${COLORS.border}` } },
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid #EFECE3" } },
           h("div", { style: { fontWeight: 800, fontSize: 15 } }, "Dompet Saya"),
-          h("button", { type: "button", onClick: () => setSubView("dompet"), style: { background: "none", border: "none", color: COLORS.teal, fontWeight: 700, fontSize: 13 } }, "Lihat semua"),
+          h("button", { type: "button", onClick: () => setSubView("dompet"), style: { background: "none", border: "none", color: "#16A34A", fontWeight: 700, fontSize: 13 } }, "Lihat semua"),
         ),
         loadingWallets ? h("div", { style: { padding: 24, textAlign: "center", color: COLORS.sub } }, "Memuat dompet...")
-          : wallets.slice(0, 4).map((w, idx, arr) => renderWalletRow(w, idx, arr)),
-        wallets.length > 4 ? h("button", { type: "button", onClick: () => setSubView("dompet"), style: { width: "100%", padding: 10, border: "none", borderTop: `1px solid ${COLORS.border}`, background: "#FAFBF8", color: COLORS.teal, fontWeight: 700, fontSize: 12.5 } }, `Tampilkan ${wallets.length - 4} dompet lainnya`) : null,
+          : wallets.slice(0, 4).map((w, idx, arr) => renderWalletRow(w, idx, arr, true)),
       ),
 
       renderMonthlyCompare(curRingkasanStats, prevRingkasanStats),
 
       // Pengeluaran Teratas bulan ini
       h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 16 } },
-        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
-          h("div", { style: { fontWeight: 800, fontSize: 15 } }, "Pengeluaran Teratas"),
-          h("button", { type: "button", onClick: () => { setWalletFilter("__included__"); setSubView("transaksi"); }, style: { background: "none", border: "none", color: COLORS.teal, fontWeight: 700, fontSize: 12.5 } }, "Lihat detailnya"),
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 } },
+          h("div", { style: { fontWeight: 800, fontSize: 15 } }, "Pengeluaran teratas"),
+          h("button", { type: "button", onClick: () => { setWalletFilter("__included__"); setSubView("transaksi"); }, style: { background: "none", border: "none", color: "#16A34A", fontWeight: 700, fontSize: 12.5 } }, "Lihat detailnya"),
         ),
         curRingkasanStats.topExpenses.length === 0
-          ? h("div", { style: { padding: "18px 0", textAlign: "center", color: COLORS.sub, fontSize: 13 } }, "Belum ada pengeluaran tercatat di bulan ini.")
+          ? h("div", { style: { padding: "14px 0", textAlign: "center", color: COLORS.sub, fontSize: 13 } }, "Belum ada pengeluaran tercatat di bulan ini.")
           : curRingkasanStats.topExpenses.slice(0, 5).map((item) => {
               const meta = dkCatMeta("keluar", item.category);
               const pct = curRingkasanStats.keluar > 0 ? Math.round((item.amount / curRingkasanStats.keluar) * 100) : 0;
-              return h("div", { key: item.category, style: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid #F2F2EC` } },
+              return h("div", { key: item.category, style: { display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #F2F2EC" } },
                 h(DkIconBadge, { icon: meta.icon, color: meta.color, size: 34 }),
                 h("div", { style: { flex: 1, minWidth: 0 } },
-                  h("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700 } },
-                    h("span", null, item.category),
-                    h("span", { style: { color: COLORS.danger } }, maskVal(item.amount)),
+                  h("div", { style: { display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, gap: 8 } },
+                    h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.category),
+                    h("span", { style: { color: COLORS.danger, whiteSpace: "nowrap" } }, maskVal(item.amount)),
                   ),
                   h("div", { style: { height: 5, borderRadius: 999, background: "#F1F5F9", marginTop: 5, overflow: "hidden" } },
                     h("div", { style: { width: `${pct}%`, height: "100%", background: meta.color } }),
                   ),
                 ),
-                h("div", { style: { fontSize: 11.5, fontWeight: 700, color: COLORS.sub, width: 34, textAlign: "right" } }, `${pct}%`),
+                h("div", { style: { fontSize: 11.5, fontWeight: 700, color: COLORS.sub, width: 32, textAlign: "right" } }, `${pct}%`),
               );
             }),
       ),
     ) : null,
 
-    // ================= SUB-VIEW 2: DOMPET SAYA (GROUPED) =================
+    // ================= SUB-VIEW 2: DOMPET SAYA (GROUPED, ala Screenshot 2) =================
     subView === "dompet" ? h(React.Fragment, null,
-      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
-        h("div", { style: { fontSize: 12.5, color: COLORS.sub } }, "Ketuk dompet untuk lihat transaksi, atau tekan ⋯ untuk atur."),
-        h("button", {
-          type: "button", onClick: () => setWalletModal({ wallet: null }),
-          style: { padding: "8px 14px", borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", fontWeight: 700, fontSize: 12.5, display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" },
-        }, h(Icon, { name: "plus", size: 14 }), " Tambah Dompet"),
+      // Kartu Total di paling atas
+      h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 14, marginBottom: 14 } },
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 12 } },
+            h(DkIconBadge, { icon: "wallet", color: "#0F5C56", size: 42 }),
+            h("div", null,
+              h("div", { style: { fontSize: 12, color: COLORS.sub, fontWeight: 600 } }, "Total"),
+              h("div", { style: { fontSize: 20, fontWeight: 800, color: COLORS.ink } }, maskVal(totals.total)),
+              h("div", { style: { fontSize: 11.5, color: COLORS.sub } }, `Tunai ${maskVal(totals.cash)} · Saldo ${maskVal(totals.digital)}`),
+            ),
+          ),
+          h("button", {
+            type: "button", onClick: () => setWalletModal({ wallet: null }),
+            style: { padding: "8px 13px", borderRadius: 10, border: "none", background: "#16A34A", color: "#fff", fontWeight: 700, fontSize: 12.5, display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" },
+          }, h(Icon, { name: "plus", size: 14 }), " Tambah"),
+        ),
+        splitBar(totals.cash, totals.digital),
       ),
 
       // Grup: Masukkan dalam Total
-      h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden", marginBottom: 16 } },
-        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 14px", background: "#F5F7F3", borderBottom: `1px solid ${COLORS.border}` } },
-          h("span", { style: { fontWeight: 800, fontSize: 13, color: COLORS.tealDark } }, `Masukkan dalam Total (${includedWallets.length})`),
-          h("span", { style: { fontWeight: 800, fontSize: 13, color: COLORS.tealDark } }, maskVal(totals.total)),
-        ),
+      h("div", { style: { fontSize: 12.5, fontWeight: 700, color: COLORS.sub, padding: "0 4px 6px", display: "flex", justifyContent: "space-between" } },
+        h("span", null, `Masukkan dalam Total (${includedWallets.length})`),
+        h("span", { style: { color: COLORS.ink } }, maskVal(totals.total)),
+      ),
+      h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden", marginBottom: 18 } },
         includedWallets.length === 0
           ? h("div", { style: { padding: 20, textAlign: "center", color: COLORS.sub, fontSize: 13 } }, "Belum ada dompet yang dimasukkan ke Total.")
-          : includedWallets.map((w, idx) => renderWalletRow(w, idx, includedWallets)),
+          : includedWallets.map((w, idx) => renderWalletRow(w, idx, includedWallets, false)),
       ),
 
       // Grup: Kecualikan dari Total
+      h("div", { style: { fontSize: 12.5, fontWeight: 700, color: COLORS.sub, padding: "0 4px 6px", display: "flex", justifyContent: "space-between" } },
+        h("span", null, `Kecualikan dari Total (${excludedWallets.length})`),
+        h("span", null, maskVal(totals.excludedTotal)),
+      ),
       h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden" } },
-        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 14px", background: "#F8F6F1", borderBottom: `1px solid ${COLORS.border}` } },
-          h("span", { style: { fontWeight: 800, fontSize: 13, color: COLORS.sub } }, `Kecualikan dari Total (${excludedWallets.length})`),
-          h("span", { style: { fontWeight: 800, fontSize: 13, color: COLORS.sub } }, maskVal(totals.excludedTotal)),
-        ),
         excludedWallets.length === 0
-          ? h("div", { style: { padding: 18, textAlign: "center", color: COLORS.sub, fontSize: 12.5 } }, "Kosong. Gunakan menu ⋯ di dompet lalu pilih \"Kecualikan dari Total\" untuk memisahkan tabungan / titipan.")
-          : excludedWallets.map((w, idx) => renderWalletRow(w, idx, excludedWallets)),
+          ? h("div", { style: { padding: 18, textAlign: "center", color: COLORS.sub, fontSize: 12.5 } }, "Kosong. Tekan ⋯ di dompet lalu pilih \"Kecualikan dari Total\" untuk memisahkan titipan / tabungan.")
+          : excludedWallets.map((w, idx) => renderWalletRow(w, idx, excludedWallets, false)),
       ),
     ) : null,
 
     // ================= SUB-VIEW 3: TRANSAKSI =================
     subView === "transaksi" ? h(React.Fragment, null,
-      // Filter Bar: Dompet & Bulan
       h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 14, marginBottom: 14, overflow: "hidden" } },
         h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 } },
           h("select", {
@@ -1707,9 +1715,9 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
         ),
         h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 } },
           h("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" } },
-            [["all", "Semua"], ["cash", "Tunai (Cash)"], ["digital", "Saldo Digital"]].map(([k, l]) => h("button", {
+            [["all", "Semua"], ["cash", "Tunai"], ["digital", "Saldo"]].map(([k, l]) => h("button", {
               key: k, type: "button", onClick: () => setPocketFilter(k),
-              style: { padding: "6px 12px", borderRadius: 999, border: `1px solid ${pocketFilter === k ? COLORS.teal : COLORS.border}`, background: pocketFilter === k ? COLORS.teal : "#fff", color: pocketFilter === k ? "#fff" : COLORS.ink, fontSize: 12, fontWeight: 700 },
+              style: { padding: "5px 12px", borderRadius: 999, border: `1px solid ${pocketFilter === k ? "#16A34A" : COLORS.border}`, background: pocketFilter === k ? "#16A34A" : "#fff", color: pocketFilter === k ? "#fff" : COLORS.ink, fontSize: 12, fontWeight: 700 },
             }, l)),
           ),
           h("input", {
@@ -1718,7 +1726,6 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
             style: { flex: "1 1 180px", minWidth: 0, width: "100%", padding: "7px 10px", borderRadius: 8, border: `1px solid ${COLORS.border}`, fontSize: 12.5 },
           }),
         ),
-        // Ringkasan Periode (mirip Screenshot 3)
         h("div", { style: { borderTop: `1px solid ${COLORS.border}`, paddingTop: 10, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 } },
           h("div", null,
             h("div", { style: { fontSize: 11, color: COLORS.sub } }, "Saldo Saat Ini"),
@@ -1734,7 +1741,7 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
           ),
           h("div", null,
             h("div", { style: { fontSize: 11, color: COLORS.sub } }, "Selisih Bulan"),
-            h("div", { style: { fontSize: 14, fontWeight: 800, color: curStats.selisih >= 0 ? "#047857" : COLORS.danger } }, (curStats.selisih >= 0 ? "+" : "") + maskVal(curStats.selisih)),
+            h("div", { style: { fontSize: 14, fontWeight: 800, color: curStats.selisih >= 0 ? "#16A34A" : COLORS.danger } }, (curStats.selisih >= 0 ? "+" : "") + maskVal(curStats.selisih)),
           ),
         ),
       ),
@@ -1742,33 +1749,50 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
       loadingTx
         ? h("div", { style: { padding: 30, textAlign: "center", color: COLORS.sub } }, "Memuat transaksi...")
         : groupedTx.length === 0
-          ? h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 36, textAlign: "center", color: COLORS.sub } },
-              h("div", { style: { fontWeight: 700, fontSize: 14, color: COLORS.ink, marginBottom: 4 } }, "Belum ada transaksi di periode ini"),
-              h("div", { style: { fontSize: 12.5, marginBottom: 14 } }, "Catat pemasukan, pengeluaran, atau tukar Tunai \u2194 Saldo Digital untuk melihat rincian di sini."),
-              h("button", { type: "button", onClick: () => setTxModal({ presetKind: "keluar", presetWalletId: walletFilter.startsWith("__") ? DK_DEFAULT_WALLET_ID : walletFilter }), style: { padding: "10px 18px", borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", fontWeight: 800, fontSize: 13 } }, "+ Tambah Transaksi"),
+          ? h("div", { style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, padding: 32, textAlign: "center", color: COLORS.sub } },
+              h("div", { style: { fontWeight: 700, fontSize: 14, color: COLORS.ink, marginBottom: 4 } }, "Belum ada transaksi"),
+              h("div", { style: { fontSize: 12.5 } }, "Tekan tombol + di bawah untuk mencatat pemasukan, pengeluaran, atau pindah uang."),
             )
           : groupedTx.map((grp) => {
               const dObj = new Date(grp.date + "T12:00:00");
               return h("div", { key: grp.date, style: { background: "#fff", border: `1px solid ${COLORS.border}`, borderRadius: 16, overflow: "hidden", marginBottom: 12 } },
-                h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#F5F7F3", borderBottom: `1px solid ${COLORS.border}` } },
+                h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "#FAFBF8", borderBottom: "1px solid #EFECE3" } },
                   h("div", { style: { display: "flex", alignItems: "baseline", gap: 8 } },
                     h("span", { style: { fontSize: 20, fontWeight: 800, color: COLORS.ink } }, String(dObj.getDate()).padStart(2, "0")),
                     h("span", { style: { fontSize: 12.5, fontWeight: 700, color: COLORS.sub } }, `${DK_HARI_INDO[dObj.getDay()]} · ${DK_BULAN_INDO[dObj.getMonth()]} ${dObj.getFullYear()}`),
                   ),
-                  h("span", { style: { fontSize: 13.5, fontWeight: 800, color: grp.net >= 0 ? "#047857" : COLORS.danger } }, (grp.net >= 0 ? "+" : "") + maskVal(grp.net)),
+                  h("span", { style: { fontSize: 13.5, fontWeight: 800, color: grp.net >= 0 ? "#16A34A" : COLORS.danger, whiteSpace: "nowrap" } }, (grp.net >= 0 ? "+" : "") + maskVal(grp.net)),
                 ),
                 grp.items.map(renderTxRow),
               );
             }),
     ) : null,
 
-    // Floating Action Button + Catat
-    h("button", {
-      type: "button",
-      "aria-label": "Tambah transaksi keuangan",
-      onClick: () => setTxModal({ presetKind: "keluar", presetWalletId: walletFilter.startsWith("__") ? DK_DEFAULT_WALLET_ID : walletFilter }),
-      style: { position: "fixed", bottom: 18, right: 18, width: 56, height: 56, borderRadius: "50%", border: "none", background: "#16A34A", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 18px rgba(22,163,74,0.38)", zIndex: 26 },
-    }, h(Icon, { name: "plus", size: 26 })),
+    // Bottom Navigation Bar ala Money Lover (Ringkasan | Transaksi | (+) | Dompet | Pindah)
+    h("nav", {
+      "aria-label": "Navigasi Dompet Saya",
+      style: {
+        position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 28,
+        background: "#fff", borderTop: `1px solid ${COLORS.border}`,
+        boxShadow: "0 -2px 12px rgba(0,0,0,0.06)",
+        height: 64, display: "flex", alignItems: "center", justifyContent: "center",
+      },
+    },
+      h("div", { style: { width: "100%", maxWidth: 680, display: "flex", alignItems: "center", padding: "0 6px" } },
+        navBtn("ringkasan", "Ringkasan", "barchart3"),
+        navBtn("transaksi", "Transaksi", "history"),
+        h("div", { style: { width: 68, display: "flex", justifyContent: "center", marginTop: -22 } },
+          h("button", {
+            type: "button",
+            "aria-label": "Tambah transaksi keuangan",
+            onClick: () => setTxModal({ presetKind: "keluar", presetWalletId: walletFilter.startsWith("__") ? DK_DEFAULT_WALLET_ID : walletFilter }),
+            style: { width: 52, height: 52, borderRadius: "50%", border: "4px solid #fff", background: "#16A34A", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 14px rgba(22,163,74,0.42)" },
+          }, h(Icon, { name: "plus", size: 26 })),
+        ),
+        navBtn("dompet", "Dompet", "wallet"),
+        navBtn("__transfer__", "Pindah", "arrowleftright", () => setTxModal({ presetKind: "transfer", presetWalletId: DK_DEFAULT_WALLET_ID, presetToWalletId: DK_DEFAULT_WALLET_ID, presetPocket: "cash", presetToPocket: "digital" })),
+      ),
+    ),
 
     txModal ? h(DkTxModal, {
       wallets,
@@ -1794,6 +1818,271 @@ function DompetSayaTab({ onAddKas, onDeleteKasById, askConfirm }) {
       onClose: () => setAdjustTarget(null),
       onSave: dkAdjustWalletBalance,
     }) : null,
+  );
+}
+
+// =============================================================================
+// MODAL CEPAT MASUK / KELUAR LANGSUNG DARI LAYAR KASIR (F10)
+// - Bisa dipakai karyawan (Mode Karyawan) TANPA buka PIN / pindah menu!
+//   Di Mode Karyawan: terkunci hanya ke Kas AW Store (tidak membocorkan saldo/dompet pribadi bos).
+//   Otomatis sinkron ke: Dompet Saya (dompet-keuangan/tx) + dompet-toko + kas-harian (Shift/Z-Report).
+// - Di Mode Bos: bebas pilih dompet mana pun, Tunai/Saldo/Campur, atau Pindah/Tukar!
+// =============================================================================
+const DK_QUICK_OUT_CATS = [
+  { name: "Operasional Toko", icon: "wrench", color: "#D97706" },
+  { name: "Galon / Es / Konsumsi", icon: "shoppingcart", color: "#EA580C" },
+  { name: "Ongkir / Bensin", icon: "trendingdown", color: "#2563EB" },
+  { name: "Stok Darurat", icon: "package", color: "#0F766E" },
+  { name: "Listrik / WiFi / Tagihan", icon: "tag", color: "#CA8A04" },
+  { name: "Pengeluaran Lainnya", icon: "minus", color: "#64748B" },
+];
+const DK_QUICK_IN_CATS = [
+  { name: "Tambah Modal Laci", icon: "banknote", color: "#16A34A" },
+  { name: "Pendapatan Lain", icon: "trendingup", color: "#0F766E" },
+  { name: "Pengembalian Uang", icon: "arrowleftright", color: "#0284C7" },
+  { name: "Titipan / Amanah", icon: "shield", color: "#B45309" },
+  { name: "Pemasukan Lainnya", icon: "plus", color: "#475569" },
+];
+
+function QuickKasModal({ isOwnerUnlocked, onClose, onAddKas, onDeleteKasById, askConfirm }) {
+  const ym = todayStr().slice(0, 7);
+  const { wallets, curTx } = useDompetKeuangan(ym);
+  const [kind, setKind] = useState("keluar");
+  const [walletId, setWalletId] = useState(DK_DEFAULT_WALLET_ID);
+  const [pocket, setPocket] = useState("cash");
+  const [toWalletId, setToWalletId] = useState(DK_DEFAULT_WALLET_ID);
+  const [toPocket, setToPocket] = useState("digital");
+  const [adminFee, setAdminFee] = useState("");
+  const [amount, setAmount] = useState("");
+  const [cashAmount, setCashAmount] = useState("");
+  const [digitalAmount, setDigitalAmount] = useState("");
+  const [category, setCategory] = useState(DK_QUICK_OUT_CATS[0].name);
+  const [note, setNote] = useState("");
+  const [syncToKas, setSyncToKas] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState("");
+  const [showTodayList, setShowTodayList] = useState(false);
+
+  const effectiveWalletId = isOwnerUnlocked ? walletId : DK_DEFAULT_WALLET_ID;
+  const effectiveSyncToKas = !isOwnerUnlocked ? true : (effectiveWalletId === DK_DEFAULT_WALLET_ID && kind !== "transfer" && pocket !== "campur" ? syncToKas : false);
+
+  const cashNum = Math.max(0, Math.round(Number(cashAmount) || 0));
+  const digNum = Math.max(0, Math.round(Number(digitalAmount) || 0));
+  const amtNum = (kind !== "transfer" && pocket === "campur") ? (cashNum + digNum) : Math.max(0, Math.round(Number(amount) || 0));
+  const feeNum = kind === "transfer" ? Math.max(0, Math.round(Number(adminFee) || 0)) : 0;
+  const sameTarget = kind === "transfer" && effectiveWalletId === toWalletId && pocket === toPocket;
+  const valid = amtNum > 0 && !sameTarget;
+
+  const today = todayStr();
+  const todayQuickEntries = useMemo(() => {
+    return (curTx || [])
+      .filter((t) => t.date === today && t.kind !== "adjust" && (isOwnerUnlocked || t.walletId === DK_DEFAULT_WALLET_ID))
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 8);
+  }, [curTx, today, isOwnerUnlocked]);
+
+  const switchKind = (nextKind) => {
+    setKind(nextKind);
+    setSavedMsg("");
+    if (nextKind === "transfer" && pocket === "campur") setPocket("cash");
+    if (nextKind === "keluar") setCategory(DK_QUICK_OUT_CATS[0].name);
+    if (nextKind === "masuk") setCategory(DK_QUICK_IN_CATS[0].name);
+  };
+
+  const submit = async (keepOpen) => {
+    if (!valid || saving) return;
+    setSaving(true);
+    setSavedMsg("");
+    try {
+      const catFinal = kind === "transfer"
+        ? (effectiveWalletId === toWalletId ? "Tukar Tunai ↔ Saldo" : "Pindah Antar Dompet")
+        : category;
+      await dkSaveTx({
+        kind,
+        walletId: effectiveWalletId,
+        pocket: kind === "transfer" ? (pocket === "digital" ? "digital" : "cash") : pocket,
+        amount: amtNum,
+        cashAmount: pocket === "campur" ? cashNum : (pocket === "cash" ? amtNum : 0),
+        digitalAmount: pocket === "campur" ? digNum : (pocket === "digital" ? amtNum : 0),
+        toWalletId: kind === "transfer" ? toWalletId : null,
+        toPocket: kind === "transfer" ? toPocket : null,
+        adminFee: feeNum,
+        category: catFinal,
+        note: note.trim(),
+        date: today,
+        syncToKas: effectiveSyncToKas,
+        fromQuick: true,
+      }, null, wallets, onAddKas, onDeleteKasById);
+      if (keepOpen) {
+        setAmount(""); setCashAmount(""); setDigitalAmount(""); setAdminFee(""); setNote("");
+        setSavedMsg(`Tersimpan: ${kind === "masuk" ? "+" : kind === "keluar" ? "-" : ""}${rupiah(amtNum)} (${catFinal})`);
+      } else {
+        onClose();
+      }
+    } finally { setSaving(false); }
+  };
+
+  const undoEntry = async (tx) => {
+    const ok = askConfirm ? await askConfirm(`Batalkan & hapus "${tx.category || tx.note}" sebesar ${rupiah(dkTxAmountTotal(tx))}?`) : true;
+    if (!ok) return;
+    await dkDeleteTx(tx, wallets, onDeleteKasById);
+  };
+
+  const cats = kind === "masuk" ? DK_QUICK_IN_CATS : DK_QUICK_OUT_CATS;
+  const quickChips = [5000, 10000, 20000, 50000, 100000, 200000];
+  const segBtn = (id, label, col) => h("button", {
+    key: id, type: "button", onClick: () => switchKind(id),
+    style: { flex: 1, padding: "9px 6px", borderRadius: 999, border: "none", fontSize: 12.5, fontWeight: 800, background: kind === id ? col : "transparent", color: kind === id ? "#fff" : COLORS.sub },
+  }, label);
+
+  return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.52)", zIndex: 66, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 } },
+    h("div", { onClick: (e) => e.stopPropagation(), style: { background: "#fff", borderRadius: 16, width: "100%", maxWidth: 460, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 14px 36px rgba(0,0,0,0.3)" } },
+      // Header
+      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", background: COLORS.tealDark, color: "#fff" } },
+        h("div", null,
+          h("div", { style: { fontWeight: 800, fontSize: 15.5 } }, "Catat Cepat Masuk / Keluar (F10)"),
+          h("div", { style: { fontSize: 11, opacity: 0.85 } }, isOwnerUnlocked ? "Mode Bos · Tersinkron ke Dompet Saya & Shift" : "Kas AW Store · Otomatis masuk Shift & Dompet Saya"),
+        ),
+        h("button", { type: "button", onClick: onClose, "aria-label": "Tutup", style: { background: "rgba(255,255,255,0.16)", border: "none", color: "#fff", width: 32, height: 32, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" } }, h(Icon, { name: "x", size: 18 })),
+      ),
+      h("div", { style: { padding: 14, overflowY: "auto", flex: 1 } },
+        savedMsg ? h("div", { style: { background: "#DCFCE7", color: "#166534", border: "1px solid #86EFAC", borderRadius: 10, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, marginBottom: 10 } }, "✓ ", savedMsg) : null,
+
+        // Segmented toggle
+        h("div", { style: { display: "flex", gap: 4, background: "#ECEFE9", padding: 4, borderRadius: 999, marginBottom: 12 } },
+          segBtn("keluar", "Pengeluaran", COLORS.danger),
+          segBtn("masuk", "Pemasukan", "#16A34A"),
+          isOwnerUnlocked ? segBtn("transfer", "Pindah / Tukar", "#1D4ED8") : null,
+        ),
+
+        // Nominal Besar
+        (kind === "transfer" || pocket !== "campur") ? h("div", { style: { marginBottom: 12 } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 8, borderBottom: `2px solid ${kind === "keluar" ? COLORS.danger : kind === "masuk" ? "#16A34A" : "#1D4ED8"}`, paddingBottom: 5 } },
+            h("span", { style: { background: "#ECEFE9", color: COLORS.sub, fontWeight: 800, fontSize: 12, padding: "4px 8px", borderRadius: 6 } }, "Rp"),
+            h("input", {
+              type: "text", inputMode: "numeric", placeholder: "0", autoFocus: true,
+              value: formatRibuan(amount), onChange: (e) => setAmount(parseRibuan(e.target.value)),
+              onKeyDown: (e) => { if (e.key === "Enter" && valid) submit(false); },
+              style: { border: "none", outline: "none", fontSize: 28, fontWeight: 800, width: "100%", color: kind === "keluar" ? COLORS.danger : kind === "masuk" ? "#16A34A" : "#1D4ED8", background: "transparent" },
+            }),
+          ),
+          h("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", marginTop: 7 } },
+            quickChips.map((n) => h("button", {
+              key: n, type: "button", onClick: () => setAmount(String(n)),
+              style: { padding: "5px 10px", borderRadius: 999, border: `1px solid ${Number(amount) === n ? COLORS.teal : COLORS.border}`, background: Number(amount) === n ? "#E8F3F0" : "#fff", fontSize: 11.5, fontWeight: 700, color: COLORS.ink },
+            }, (n / 1000) + " rb")),
+          ),
+        ) : h("div", { style: { background: "#F6F8F5", border: `1px solid ${COLORS.border}`, borderRadius: 10, padding: 10, marginBottom: 12 } },
+          h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 } },
+            h(CurrencyInput, { label: "Tunai (Cash)", value: cashAmount, onChange: setCashAmount }),
+            h(CurrencyInput, { label: "Saldo Digital", value: digitalAmount, onChange: setDigitalAmount }),
+          ),
+          h("div", { style: { fontSize: 12.5, fontWeight: 800, color: COLORS.teal } }, `Total: ${rupiah(amtNum)}`),
+        ),
+
+        // Dompet (khusus Mode Bos; Mode Karyawan terkunci ke Kas AW Store tanpa tampil saldo)
+        isOwnerUnlocked ? h("div", { style: { marginBottom: 10 } },
+          h("label", { style: { fontSize: 11.5, fontWeight: 700, color: COLORS.sub, display: "block", marginBottom: 3 } }, kind === "transfer" ? "Dari Dompet" : "Dompet"),
+          h("select", {
+            value: walletId, onChange: (e) => setWalletId(e.target.value),
+            style: { width: "100%", padding: "8px 10px", borderRadius: 9, border: `1px solid ${COLORS.border}`, fontSize: 13, fontWeight: 700, background: "#fff" },
+          }, wallets.map((w) => h("option", { key: w.id, value: w.id }, `${w.name} (${rupiah(w.total)})`))),
+        ) : null,
+
+        // Tunai (Laci) vs Saldo Digital
+        h("div", { style: { display: "flex", gap: 6, marginBottom: 10 } },
+          [
+            ["cash", "Tunai (Laci)"],
+            ["digital", "Saldo Digital"],
+            ...(isOwnerUnlocked && kind !== "transfer" ? [["campur", "Campur"]] : []),
+          ].map(([pId, pLab]) => h("button", {
+            key: pId, type: "button", onClick: () => setPocket(pId),
+            style: {
+              flex: 1, padding: "8px 6px", borderRadius: 9, fontSize: 12.5, fontWeight: 800,
+              border: `1.5px solid ${pocket === pId ? COLORS.teal : COLORS.border}`,
+              background: pocket === pId ? "#E8F3F0" : "#fff",
+              color: pocket === pId ? COLORS.tealDark : COLORS.ink,
+            },
+          }, pLab)),
+        ),
+
+        // Tujuan pindah / tukar (khusus Mode Bos)
+        (isOwnerUnlocked && kind === "transfer") ? h("div", { style: { background: "#F0F5FF", border: "1px solid #C7D7FE", borderRadius: 10, padding: 10, marginBottom: 10 } },
+          h("label", { style: { fontSize: 11.5, fontWeight: 700, color: "#1E40AF", display: "block", marginBottom: 3 } }, "Ke Dompet"),
+          h("select", {
+            value: toWalletId, onChange: (e) => setToWalletId(e.target.value),
+            style: { width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #BFDBFE", fontSize: 13, fontWeight: 700, background: "#fff", marginBottom: 8 },
+          }, wallets.map((w) => h("option", { key: w.id, value: w.id }, `${w.name} (${rupiah(w.total)})`))),
+          h("div", { style: { display: "flex", gap: 6, marginBottom: 8 } },
+            [["cash", "Tunai"], ["digital", "Saldo Digital"]].map(([pId, pLab]) => h("button", {
+              key: pId, type: "button", onClick: () => setToPocket(pId),
+              style: { flex: 1, padding: "7px 6px", borderRadius: 8, fontSize: 12, fontWeight: 700, border: `1.5px solid ${toPocket === pId ? "#1D4ED8" : "#CBD5E1"}`, background: toPocket === pId ? "#DBEAFE" : "#fff", color: toPocket === pId ? "#1E3A8A" : COLORS.ink },
+            }, pLab)),
+          ),
+          h(CurrencyInput, { label: "Biaya Admin (opsional)", value: adminFee, onChange: setAdminFee, placeholder: "0" }),
+          sameTarget ? h("div", { style: { fontSize: 11.5, color: COLORS.danger, fontWeight: 700 } }, "Sumber dan tujuan sama.") : null,
+        ) : null,
+
+        // Kategori cepat 1-tap
+        kind !== "transfer" ? h("div", { style: { display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 6, marginBottom: 10 } },
+          cats.map((c) => {
+            const active = category === c.name;
+            return h("button", {
+              key: c.name, type: "button", onClick: () => setCategory(c.name),
+              style: { padding: "7px 8px", borderRadius: 9, border: `1.5px solid ${active ? c.color : COLORS.border}`, background: active ? "#F3F8F6" : "#fff", display: "flex", alignItems: "center", gap: 7, textAlign: "left" },
+            },
+              h(DkIconBadge, { icon: c.icon, color: c.color, size: 22 }),
+              h("span", { style: { fontSize: 11.5, fontWeight: active ? 800 : 600, color: COLORS.ink, lineHeight: 1.2 } }, c.name),
+            );
+          }),
+        ) : null,
+
+        // Catatan singkat
+        h("input", {
+          type: "text", value: note, onChange: (e) => setNote(e.target.value),
+          onKeyDown: (e) => { if (e.key === "Enter" && valid) submit(false); },
+          placeholder: "Catatan singkat (mis. beli galon, bayar kurir)...",
+          style: { width: "100%", padding: "9px 11px", borderRadius: 9, border: `1px solid ${COLORS.border}`, fontSize: 13, marginBottom: 10, boxSizing: "border-box" },
+        }),
+
+        // Opsi sinkron ke Buku Kas / Shift (otomatis ON di Mode Karyawan)
+        (isOwnerUnlocked && effectiveWalletId === DK_DEFAULT_WALLET_ID && kind !== "transfer" && pocket !== "campur") ? h("label", { style: { display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: COLORS.tealDark, background: "#EAF5F2", borderRadius: 8, padding: "7px 10px", marginBottom: 10, cursor: "pointer" } },
+          h("input", { type: "checkbox", checked: syncToKas, onChange: (e) => setSyncToKas(e.target.checked) }),
+          h("b", null, "Catat juga ke Shift & Laporan Kas Toko"),
+        ) : null,
+
+        // Riwayat cepat hari ini (expandable biar tetap simpel)
+        todayQuickEntries.length > 0 ? h("div", { style: { borderTop: `1px solid ${COLORS.border}`, paddingTop: 8 } },
+          h("button", {
+            type: "button", onClick: () => setShowTodayList((v) => !v),
+            style: { background: "none", border: "none", padding: 0, color: COLORS.teal, fontSize: 12, fontWeight: 700, cursor: "pointer" },
+          }, `${showTodayList ? "▾" : "▸"} Riwayat cepat hari ini (${todayQuickEntries.length})`),
+          showTodayList ? h("div", { style: { marginTop: 6, display: "flex", flexDirection: "column", gap: 4 } },
+            todayQuickEntries.map((t) => h("div", { key: t.id, style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, background: "#FAFBF8", border: `1px solid ${COLORS.border}`, borderRadius: 8, padding: "6px 9px", fontSize: 12 } },
+              h("div", { style: { minWidth: 0 } },
+                h("div", { style: { fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, t.category + (t.note ? ` · ${t.note}` : "")),
+                h("div", { style: { fontSize: 10.5, color: COLORS.sub } }, t.pocket === "digital" ? "Saldo Digital" : "Tunai"),
+              ),
+              h("div", { style: { display: "flex", alignItems: "center", gap: 6, flexShrink: 0 } },
+                h("span", { style: { fontWeight: 800, color: t.kind === "masuk" ? "#16A34A" : t.kind === "keluar" ? COLORS.danger : "#1D4ED8" } }, `${t.kind === "masuk" ? "+" : t.kind === "keluar" ? "-" : ""}${rupiah(dkTxAmountTotal(t))}`),
+                h("button", { type: "button", onClick: () => undoEntry(t), style: { border: "1px solid #FECACA", background: "#FEF2F2", color: COLORS.danger, borderRadius: 5, fontSize: 10.5, fontWeight: 700, padding: "2px 6px" } }, "Hapus"),
+              ),
+            )),
+          ) : null,
+        ) : null,
+      ),
+      // Tombol aksi bawah
+      h("div", { style: { padding: "10px 14px", borderTop: `1px solid ${COLORS.border}`, display: "flex", gap: 8, background: "#FAFBF9" } },
+        h("button", {
+          type: "button", onClick: () => submit(true), disabled: !valid || saving,
+          style: { flex: 1, padding: "11px 8px", borderRadius: 10, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.tealDark, fontWeight: 700, fontSize: 12.5, opacity: valid && !saving ? 1 : 0.5 },
+        }, "Simpan & Tambah"),
+        h("button", {
+          type: "button", onClick: () => submit(false), disabled: !valid || saving,
+          style: { flex: 1.5, padding: "11px 10px", borderRadius: 10, border: "none", background: !valid || saving ? "#CBD5E1" : (kind === "keluar" ? COLORS.danger : kind === "masuk" ? "#16A34A" : "#1D4ED8"), color: "#fff", fontWeight: 800, fontSize: 14 },
+        }, saving ? "Menyimpan..." : "Simpan"),
+      ),
+    ),
   );
 }
 
@@ -2666,8 +2955,7 @@ const TABS = [
   { id: "laporan", label: "Laporan", icon: "barchart3" },
   { id: "piutang", label: "Piutang", icon: "users" },
   { id: "utangusaha", label: "Hutang", icon: "creditcard" },
-  { id: "kas", label: "Keuangan", icon: "wallet" },
-  { id: "dompet", label: "Dompet Saya", icon: "wallet" },
+  { id: "dompet", label: "Keuangan", icon: "wallet" },
   { id: "cadangan", label: "Cadangan & Impor/Ekspor", icon: "download" },
 ];
 
@@ -6977,6 +7265,7 @@ function KasirAWStore() {
   const [category, setCategory] = useState("Semua");
   const [showCheckout, setShowCheckout] = useState(false);
   const [showJasa, setShowJasa] = useState(false);
+  const [showQuickKas, setShowQuickKas] = useState(false);
   const [cashGiven, setCashGiven] = useState("");
   const [savingTx, setSavingTx] = useState(false);
   const [showCartMobile, setShowCartMobile] = useState(false);
@@ -7135,7 +7424,7 @@ function KasirAWStore() {
   const [customers, setCustomers] = useState([]);
 
   const editingRef = useRef(false);
-  editingRef.current = !!editingProduct || showCheckout || !!editingTx || !!confirmState || !!sumberState || showTodayHistory || showBulk || showOpname || showServisForm || !!servisPaymentTarget || !!servisCancelTarget || showBelanjaStokFull || !!servisNotaTarget || showCatatUtang || kasHantuScan.open || showUtangUsahaForm || !!bayarCicilanTarget;
+  editingRef.current = !!editingProduct || showCheckout || !!editingTx || !!confirmState || !!sumberState || showTodayHistory || showBulk || showOpname || showServisForm || !!servisPaymentTarget || !!servisCancelTarget || showBelanjaStokFull || !!servisNotaTarget || showCatatUtang || kasHantuScan.open || showUtangUsahaForm || !!bayarCicilanTarget || showQuickKas;
   const queryRef = useRef(null);
   const productGridRef = useRef(null);
   const scannerTargetRef = useRef(null);
@@ -8210,7 +8499,9 @@ function KasirAWStore() {
     window.storage.set("pengaturan-toko", JSON.stringify({ namaToko: value, ownerPin, izinkanStokMinusGlobal })).catch(() => {});
   };
   const isOwnerUnlocked = !ownerPin || bosOpen; // Mode Bos: terbuka kalau PIN kosong atau sudah dibuka
-  const tabsVisible = (isOwnerUnlocked ? TABS : TABS.filter((t) => ["laporan", "utangusaha", "cadangan", "dompet"].indexOf(t.id) < 0)).filter((t) => t.id !== "piutang" && t.id !== "utangusaha");  // Piutang & Hutang masuk ke menu Keuangan
+  const tabsVisible = isOwnerUnlocked
+    ? TABS.filter((t) => t.id !== "piutang" && t.id !== "utangusaha") // Mode Bos: Piutang & Hutang ada di dalam menu Keuangan
+    : TABS.filter((t) => ["laporan", "utangusaha", "cadangan", "dompet", "kas"].indexOf(t.id) < 0); // Mode Karyawan: Piutang tetap bisa dibuka langsung
   const [bosModal, setBosModal] = useState(null); // null | "pin" | "belumpin"
   const [bosPinInput, setBosPinInput] = useState("");
   const [bosPinErr, setBosPinErr] = useState("");
@@ -8238,7 +8529,8 @@ function KasirAWStore() {
             h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 } },
               h("button", { onClick: () => setBosModal(null), style: { padding: "8px 14px", borderRadius: 8, border: "1px solid #ccc", background: "#fff", fontWeight: 600 } }, "Batal"),
               h("button", { onClick: submitBosPin, style: { padding: "8px 14px", borderRadius: 8, border: "none", background: "#1B6B5F", color: "#fff", fontWeight: 700 } }, "Buka"))))) : null;
-  useEffect(() => { if (!isOwnerUnlocked && ["laporan", "utangusaha", "cadangan", "dompet"].indexOf(tab) >= 0) setTab("kasir"); }, [isOwnerUnlocked, tab]);
+  useEffect(() => { if (!isOwnerUnlocked && ["laporan", "utangusaha", "cadangan", "dompet", "kas"].indexOf(tab) >= 0) setTab("kasir"); }, [isOwnerUnlocked, tab]);
+  useEffect(() => { if (isOwnerUnlocked && tab === "kas") setTab("dompet"); }, [isOwnerUnlocked, tab]);
   const saveOwnerPin = (value) => {
     setBosOpen(true); // pemilik yang baru mengatur PIN tetap di Mode Bos
     setOwnerPin(value);
@@ -8661,19 +8953,20 @@ function KasirAWStore() {
     setTimeout(() => setBackupMsg(""), 9000);
   };
 
-  useEffect(() => { if (tab === "kasir" && queryRef.current && !showCheckout && !showScanner && !showJasa) queryRef.current.focus(); }, [tab, showCheckout, showScanner, showJasa]);
+  useEffect(() => { if (tab === "kasir" && queryRef.current && !showCheckout && !showScanner && !showJasa && !showQuickKas) queryRef.current.focus(); }, [tab, showCheckout, showScanner, showJasa, showQuickKas]);
 
   useEffect(() => {
     const handler = (e) => {
-      if (e.key === "F7" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (!showCheckout) setShowJasa(true); }
-      else if (e.key === "F8") { e.preventDefault(); if (cart.length > 0 && !showCheckout && !showJasa) setShowCheckout(true); }
-      else if (e.key === "F9" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (cart.length > 0 && !showCheckout) setShowParkName(true); }
-      else if (e.key === "F6" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (parkedList.length > 0 && !showCheckout) setShowParked(true); }
+      if (e.key === "F7" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (!showCheckout && !showQuickKas) setShowJasa(true); }
+      else if (e.key === "F10" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (!showCheckout && !showJasa) setShowQuickKas((v) => !v); }
+      else if (e.key === "F8") { e.preventDefault(); if (cart.length > 0 && !showCheckout && !showJasa && !showQuickKas) setShowCheckout(true); }
+      else if (e.key === "F9" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (cart.length > 0 && !showCheckout && !showQuickKas) setShowParkName(true); }
+      else if (e.key === "F6" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (parkedList.length > 0 && !showCheckout && !showQuickKas) setShowParked(true); }
       else if (e.key === "F11" && kasirTampilan === "sid" && tab === "kasir" && kasirView === "jual") { e.preventDefault(); if (sidCustRef.current) sidCustRef.current.focus(); }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [cart, showCheckout, showJasa, kasirTampilan, tab, kasirView, parkedList]);
+  }, [cart, showCheckout, showJasa, showQuickKas, kasirTampilan, tab, kasirView, parkedList]);
 
   // Header tampilan SID (Nama Pelanggan & Pembayaran) dikosongkan lagi begitu keranjang habis (transaksi selesai/dikosongkan).
   const prevCartLenRef = useRef(0);
@@ -9825,7 +10118,7 @@ function KasirAWStore() {
           menuOpen ? h(React.Fragment, null,
             h("div", { onClick: () => setMenuOpen(false), style: { position: "fixed", inset: 0, zIndex: 35 } }),
             h("div", { style: { position: "absolute", top: "100%", left: 0, background: "#fff", border: "1px solid #555", boxShadow: "0 6px 20px rgba(0,0,0,0.25)", zIndex: 36, width: 260 } },
-              tabsVisible.map(({ id, label }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", textAlign: "left", padding: "10px 14px", background: (tab === id || (id === "kas" && (tab === "piutang" || tab === "utangusaha"))) ? "#DCE4F2" : "#fff", border: "none", borderBottom: "1px solid #E5E5E5", fontSize: 14, fontFamily: F, cursor: "pointer" } }, label)),
+              tabsVisible.map(({ id, label }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", textAlign: "left", padding: "10px 14px", background: (tab === id || (id === "dompet" && (tab === "piutang" || tab === "utangusaha"))) ? "#DCE4F2" : "#fff", border: "none", borderBottom: "1px solid #E5E5E5", fontSize: 14, fontFamily: F, cursor: "pointer" } }, label)),
             ),
           ) : null,
         ),
@@ -9991,7 +10284,7 @@ function KasirAWStore() {
               style: { display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 10px", height: 24, background: "#EAF2FA", border: "1px solid #5B89BA", borderRadius: 3, fontSize: 12.5, fontWeight: 700, fontFamily: F, color: "#0F3157", cursor: "pointer" },
             }, "\u2699 Tampilan") : null,
           ),
-          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F6 : HOLD(${parkedList.length}) || F8 : SIMPAN || F9 : TAHAN || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL || ENTER / ANGKA : UBAH QTY || SPASI : GANTI SATUAN || DEL : HAPUS BARIS`) : h("div", { style: { height: 6 } }),
+          effPref.showShortcuts ? h("div", { style: { fontSize: 12, fontWeight: 700, color: "#1A2A8A", margin: "5px 0", lineHeight: 1.5, fontFamily: F } }, `F6 : HOLD(${parkedList.length}) || F7 : PULSA/TARIK || F8 : SIMPAN || F9 : TAHAN || F10 : MASUK/KELUAR || F11 : PELANGGAN || \u2191\u2193\u2190\u2192 : PILIH SEL`) : h("div", { style: { height: 6 } }),
           h("div", { style: { display: "flex", gap: 3, flexWrap: "wrap", alignItems: "center", background: "#17238A", padding: 3 } },
             h("button", { onClick: () => setShowCheckout(true), disabled: !adaBarang, style: { ...cbSimpan, ...(!adaBarang ? cbSimpanOff : {}) } }, "SIMPAN (F8)"),
             h("button", { onClick: () => setShowParkName(true), disabled: !adaBarang, style: { ...cb, ...(!adaBarang ? cbOff : {}) } }, "TAHAN (F9)"),
@@ -10000,6 +10293,7 @@ function KasirAWStore() {
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: cb }, "KAMERA"),
             h("button", { onClick: openNewProduct, style: cb }, "+ BARANG"),
             h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang Antar Dompet", style: cb }, "PULSA / TARIK TUNAI (F7)"),
+            h("button", { onClick: () => setShowQuickKas(true), title: "Catat cepat pengeluaran atau pemasukan langsung dari kasir (F10)", style: { ...cb, background: "linear-gradient(#E67E22,#C05612)", border: "1px solid #8A3A09" } }, "MASUK / KELUAR (F10)"),
             h("button", { onClick: openTodayHistory, style: cb }, "RIWAYAT"),
             lastTx ? h("button", { onClick: () => setReceiptTx(lastTx), style: cb }, "CETAK ULANG") : null,
           ),
@@ -10089,7 +10383,7 @@ function KasirAWStore() {
             menuOpen ? h(React.Fragment, null,
               h("div", { onClick: () => setMenuOpen(false), style: { position: "fixed", inset: 0, zIndex: 35 } }),
               h("div", { style: { position: "absolute", top: 32, left: 0, background: "#fff", borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,0.25)", overflow: "hidden", zIndex: 36, width: 220 } },
-                tabsVisible.map(({ id, label, icon }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", padding: "12px 14px", background: (tab === id || (id === "kas" && (tab === "piutang" || tab === "utangusaha"))) ? "#EFEDE4" : "#fff", border: "none", display: "flex", alignItems: "center", gap: 10, color: COLORS.ink, fontSize: 13, fontWeight: (tab === id || (id === "kas" && (tab === "piutang" || tab === "utangusaha"))) ? 700 : 500, textAlign: "left" } },
+                tabsVisible.map(({ id, label, icon }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", padding: "12px 14px", background: (tab === id || (id === "dompet" && (tab === "piutang" || tab === "utangusaha"))) ? "#EFEDE4" : "#fff", border: "none", display: "flex", alignItems: "center", gap: 10, color: COLORS.ink, fontSize: 13, fontWeight: (tab === id || (id === "dompet" && (tab === "piutang" || tab === "utangusaha"))) ? 700 : 500, textAlign: "left" } },
                   h(Icon, { name: icon, size: 17, color: COLORS.teal }), " ", label)),
               ),
             ) : null,
@@ -10111,7 +10405,7 @@ function KasirAWStore() {
                 menuOpen ? h(React.Fragment, null,
                   h("div", { onClick: () => setMenuOpen(false), style: { position: "fixed", inset: 0, zIndex: 35 } }),
                   h("div", { style: { position: "absolute", top: 40, left: 0, background: "#fff", borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,0.25)", overflow: "hidden", zIndex: 36, width: 220 } },
-                    tabsVisible.map(({ id, label, icon }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", padding: "12px 14px", background: (tab === id || (id === "kas" && (tab === "piutang" || tab === "utangusaha"))) ? "#EFEDE4" : "#fff", border: "none", display: "flex", alignItems: "center", gap: 10, color: COLORS.ink, fontSize: 13, fontWeight: (tab === id || (id === "kas" && (tab === "piutang" || tab === "utangusaha"))) ? 700 : 500, textAlign: "left" } },
+                    tabsVisible.map(({ id, label, icon }) => h("button", { key: id, onClick: () => { setTab(id); setMenuOpen(false); }, style: { width: "100%", padding: "12px 14px", background: (tab === id || (id === "dompet" && (tab === "piutang" || tab === "utangusaha"))) ? "#EFEDE4" : "#fff", border: "none", display: "flex", alignItems: "center", gap: 10, color: COLORS.ink, fontSize: 13, fontWeight: (tab === id || (id === "dompet" && (tab === "piutang" || tab === "utangusaha"))) ? 700 : 500, textAlign: "left" } },
                       h(Icon, { name: icon, size: 17, color: COLORS.teal }), " ", label)),
                   ),
                 ) : null,
@@ -10194,7 +10488,8 @@ function KasirAWStore() {
             ),
             h("button", { onClick: () => { setScanError(null); setShowScanner(true); }, style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: "none", background: COLORS.teal, color: "#fff", display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "scanline", size: 18 }), " Kamera"),
             h("button", { onClick: openNewProduct, title: "Tambah barang baru tanpa pindah tab", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.teal}`, background: "#fff", color: COLORS.teal, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700 } }, h(Icon, { name: "plus", size: 18 }), " Barang"),
-            h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang (F7)", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.gold}`, background: "#fff", color: COLORS.gold, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, "Pulsa / Tarik Tunai"),
+            h("button", { onClick: () => setShowJasa(true), title: "Pulsa, Top-Up, Tarik Tunai, Pindah Uang (F7)", style: { padding: "0 16px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.gold}`, background: "#fff", color: COLORS.gold, display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, "Pulsa / Tarik Tunai"),
+            h("button", { onClick: () => setShowQuickKas(true), title: "Catat cepat pengeluaran atau pemasukan langsung dari kasir (F10)", style: { padding: "0 16px", minHeight: 48, borderRadius: 10, border: "none", background: "#D97706", color: "#fff", display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, h(Icon, { name: "arrowleftright", size: 15 }), " Masuk / Keluar"),
             h("button", { onClick: toggleFullscreen, title: isFs ? "Keluar dari layar penuh" : "Layar penuh: lebih lebar, bar browser disembunyikan", style: { padding: "0 18px", minHeight: 48, borderRadius: 10, border: `1px solid ${COLORS.border}`, background: "#fff", color: COLORS.ink, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap" } }, isFs ? "Keluar Layar Penuh" : "Layar Penuh"),
           ),
           notFoundMsg ? h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", background: "#FBEAE8", color: COLORS.danger, borderRadius: 8, padding: "6px 10px", fontSize: 12.5, marginBottom: 8 } },
@@ -10267,9 +10562,8 @@ function KasirAWStore() {
         totalUtangUsahaAktif, totalSaldoKonsinyasiGlobal, totalPiutangUsahaGlobal,
         hppHistory, loadingHppHistory,
       }) : null,
-      (tab === "dompet" || tab === "kas" || tab === "piutang" || tab === "utangusaha") ? h("div", { style: { marginBottom: 14 } },
-        h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } }, [["dompet", "Dompet Saya"], ["kas", "Uang Kas"], ["piutang", "Piutang"], ["utangusaha", "Hutang"]].filter(([k]) => (k !== "utangusaha" && k !== "dompet") || isOwnerUnlocked).map(([k, l]) => h("button", { key: k, onClick: () => setTab(k), style: { minHeight: 44, padding: "0 20px", borderRadius: 999, border: `1px solid ${tab === k ? COLORS.teal : COLORS.border}`, background: tab === k ? COLORS.teal : "#fff", color: tab === k ? "#fff" : COLORS.ink, fontSize: 14, fontWeight: 600 } }, l))),
-        h("div", { style: { fontSize: 12.5, color: COLORS.sub, marginTop: 8 } }, tab === "dompet" ? "Pantau semua dompet (Tunai & Saldo Digital), atur Total, dan catat keluar-masuk keuangan." : tab === "kas" ? "Uang masuk dan keluar toko, plus sisa uang di laci." : tab === "piutang" ? "Piutang: pelanggan yang belum bayar ke toko." : "Hutang: tagihan toko ke supplier atau pihak lain yang belum dibayar.")) : null,
+      (isOwnerUnlocked && (tab === "dompet" || tab === "piutang" || tab === "utangusaha")) ? h("div", { style: { maxWidth: 680, margin: "0 auto 12px", display: "flex", gap: 6, flexWrap: "wrap" } },
+        [["dompet", "Dompet Saya"], ["piutang", "Piutang"], ["utangusaha", "Hutang"]].map(([k, l]) => h("button", { key: k, onClick: () => setTab(k), style: { minHeight: 38, padding: "0 16px", borderRadius: 999, border: `1px solid ${tab === k ? "#16A34A" : COLORS.border}`, background: tab === k ? "#16A34A" : "#fff", color: tab === k ? "#fff" : COLORS.ink, fontSize: 13, fontWeight: 700 } }, l))) : null,
       tab === "dompet" ? h(DompetSayaTab, { onAddKas: addKasEntry, onDeleteKasById: deleteKasEntryById, askConfirm }) : null,
       tab === "piutang" ? h(PiutangTab, { list: piutangList, loading: loadingPiutang, onPayGrouped: payPiutangGrouped, onDelete: deletePiutang, customers, onSaveCustomer, onDeleteCustomer, servisList }) : null,
       tab === "utangusaha" ? h(UtangUsahaTab, {
@@ -10279,8 +10573,8 @@ function KasirAWStore() {
         onBayar: (entry) => setBayarCicilanTarget(entry),
         onLunasi: lunasiUtangUsaha,
       }) : null,
-      tab === "kas" ? h(KasTab, { start: kasStart, end: kasEnd, setStart: setKasStart, setEnd: setKasEnd, entries: kasEntries, loading: loadingKas, onAdd: addKasEntry, onDelete: deleteKasEntry, products, suppliers, onFinalisasiBelanja: finalisasiBelanjaStok, onCreateProduct: createQuickProduct, askConfirm, onOpenBelanjaStok: () => setShowBelanjaStokFull(true) }) : null,
       showJasa ? h(JasaModal, { onClose: () => setShowJasa(false), onAdd: addKasEntry, onAddToCart: (item) => { setCart((prev) => [...prev, item]); setSidSel(-1); setShowJasa(false); setTimeout(() => queryRef.current && queryRef.current.focus(), 50); } }) : null,
+      showQuickKas ? h(QuickKasModal, { isOwnerUnlocked, onClose: () => setShowQuickKas(false), onAddKas: addKasEntry, onDeleteKasById: deleteKasEntryById, askConfirm }) : null,
       tab === "cadangan" ? h(CadanganTab, {
         kasirTampilan, onChangeKasirTampilan: saveKasirTampilan, layarPenuh, onChangeLayarPenuh: saveLayarPenuh, onToggleFullscreen: toggleFullscreen, isFs, sidOpsi, onChangeSidOpsi: saveSidOpsi,
         lastExportAt, exporting, restoring, backupMsg, onFullExport: doFullExport, onRestore: doRestoreFull,
